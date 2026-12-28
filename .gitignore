@@ -3,6 +3,7 @@ node_modules/
 dist/
 __pycache__/
 *.pyc
+.pytest_cache/
 .pnpm-store/
 
 # Local deploy / packaging artifacts (release zip is built on demand)

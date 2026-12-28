@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import decky
+import lutris_config
+from lutris_config import LutrisConfigError
 from settings import SettingsManager  # type: ignore
 
 settings = SettingsManager(name="settings", settings_directory=decky.DECKY_PLUGIN_SETTINGS_DIR)
@@ -271,13 +273,14 @@ class Plugin:
         except OSError:
             return False
         s = str(p)
-        if not (s.startswith("/home/") or s.startswith("/run/media/")):
+        # /home is a link to /var/home on Fedora Atomic systems such as Bazzite
+        if not s.startswith(("/home/", "/var/home/", "/run/media/")):
             return False
         # Require enough depth: /home/deck/X/Y or /run/media/deck/LABEL/Y
         if s.startswith("/run/media/"):
             if len(p.parts) < 5:  # /, run, media, user, label, …
                 return False
-        elif len(p.parts) < 4:  # /, home, deck, …
+        elif len(p.parts) < (5 if s.startswith("/var/") else 4):  # /, home, deck, …
             return False
         try:
             if not p.exists() and not p.is_symlink():
@@ -2336,7 +2339,9 @@ class Plugin:
             return {"is_lutris": True, "lutris_id": None, "game_info": None,
                     "error": "Lutris game detected but could not extract game ID"}
 
-        game_info = await self.get_lutris_game_info(lutris_id_str)
+        # Ids are only unique within one Lutris install, so look in the right one
+        kind = "flatpak" if "net.lutris.Lutris" in f"{exe} {launch_opts}" else "native"
+        game_info = await self.get_lutris_game_info(lutris_id_str, kind)
         return {
             "is_lutris": True,
             "lutris_id": lutris_id_str,
@@ -2786,19 +2791,7 @@ class Plugin:
     @staticmethod
     def _lutris_locations() -> List[Dict[str, Any]]:
         """Return all possible Lutris config/data root pairs to check."""
-        home = Path.home()
-        return [
-            {
-                "games_dir": home / ".var" / "app" / "net.lutris.Lutris" / "config" / "lutris" / "games",
-                "pga_db":    home / ".var" / "app" / "net.lutris.Lutris" / "data" / "lutris" / "pga.db",
-                "kind": "flatpak",
-            },
-            {
-                "games_dir": home / ".config" / "lutris" / "games",
-                "pga_db":    home / ".local" / "share" / "lutris" / "pga.db",
-                "kind": "native",
-            },
-        ]
+        return lutris_config.locations(Path.home())
 
     @staticmethod
     def _detect_lutris_id(exe: str, start_dir: str, launch_opts: str) -> Optional[str]:
@@ -2821,172 +2814,66 @@ class Plugin:
             return "lutris_unknown"
         return None
 
-    async def get_lutris_game_info(self, lutris_id: str) -> Dict[str, Any]:
+    @staticmethod
+    def _lutris_game_record(game: Dict[str, Any], loc: Dict[str, Any]) -> Dict[str, Any]:
+        """Combine a pga.db row with the paths in the game's YML.
+
+        install_dir is the folder of the .exe. The YML comes first because it is
+        what Lutris reads when launching; the directory in pga.db may be stale.
+        """
+        yml_path = lutris_config.find_config(loc["games_dir"], game)
+        values = {"exe": "", "prefix": "", "args": "", "working_dir": ""}
+        if yml_path:
+            try:
+                values = lutris_config.game_values(lutris_config.read_config(yml_path))
+            except LutrisConfigError as e:
+                decky.logger.warning(f"CopyDeck lutris config {yml_path}: {e}")
+        return {
+            "id": game["id"],
+            "slug": game.get("slug"),
+            "name": game.get("name"),
+            "runner": game.get("runner") or "",
+            "install_dir": str(Path(values["exe"]).parent) if values["exe"] else game.get("directory") or "",
+            "exe": values["exe"],
+            "args": values["args"],
+            "working_dir": values["working_dir"],
+            "yml_path": yml_path,
+            "prefix_path": values["prefix"],
+            "kind": loc["kind"],
+            "pga_db": str(loc["pga_db"]),
+        }
+
+    async def get_lutris_game_info(self, lutris_id: str, kind: str = "") -> Dict[str, Any]:
         """
         Given a lutris game id string (numeric id or 'slug:<slug>'),
         query pga.db and find the matching YML config file.
+        kind: "flatpak" or "native" to search only that install, if it is present.
         Returns { found, id, slug, name, install_dir, yml_path, prefix_path, kind }
         """
-        import sqlite3 as _sqlite3, glob as _glob, re as _re
-        try:
-            for loc in Plugin._lutris_locations():
-                pga = loc["pga_db"]
-                games_dir = loc["games_dir"]
-                if not pga.exists():
-                    continue
-                try:
-                    con = _sqlite3.connect(str(pga))
-                    cur = con.cursor()
-                    if lutris_id.startswith("slug:"):
-                        slug = lutris_id[5:]
-                        row = cur.execute(
-                            "SELECT id, slug, name, directory FROM games WHERE slug=?",
-                            (slug,)
-                        ).fetchone()
-                    else:
-                        row = cur.execute(
-                            "SELECT id, slug, name, directory FROM games WHERE id=?",
-                            (int(lutris_id),)
-                        ).fetchone()
-                    con.close()
-                except Exception as db_err:
-                    decky.logger.warning(f"CopyDeck lutris pga.db error: {db_err}")
-                    continue
-
-                if not row:
-                    continue
-
-                row_id, slug, name, directory = row
-
-                # Find the YML by slug glob
-                yml_path = None
-                if games_dir.exists():
-                    matches = list(games_dir.glob(f"{slug}-*.yml"))
-                    if matches:
-                        yml_path = str(matches[0])
-
-                # Resolve install dir: YML exe parent (primary) > pga.db directory (fallback)
-                # We prefer the YML because it's what Lutris actually reads when launching.
-                # pga.db directory is a cache Lutris maintains — we no longer write it on
-                # copy, so it may be stale. The YML is always up to date.
-                install_dir = ""
-                prefix_path = ""
-                exe_val = ""
-                args_val = ""
-                working_dir_val = ""
-                if yml_path:
-                    try:
-                        import yaml as _yaml
-                        yml_data = _yaml.safe_load(Path(yml_path).read_text())
-                        game_section = yml_data.get("game", {}) if yml_data else {}
-                        exe_val = game_section.get("exe", "")
-                        prefix_val = game_section.get("prefix", "")
-                        args_val = game_section.get("args", "")
-                        working_dir_val = game_section.get("working_dir", "")
-                        if exe_val:
-                            install_dir = str(Path(exe_val).parent)
-                        if not install_dir:
-                            install_dir = directory or ""
-                        if prefix_val:
-                            prefix_path = prefix_val
-                    except ImportError:
-                        # yaml not available — parse manually (good enough for simple YML)
-                        try:
-                            raw = Path(yml_path).read_text()
-                            exe_m = _re.search(r"^\s+exe:\s+(.+)$", raw, _re.MULTILINE)
-                            pfx_m = _re.search(r"^\s+prefix:\s+(.+)$", raw, _re.MULTILINE)
-                            args_m = _re.search(r"^\s+args:\s+(.+)$", raw, _re.MULTILINE)
-                            wd_m = _re.search(r"^\s+working_dir:\s+(.+)$", raw, _re.MULTILINE)
-                            if exe_m:
-                                exe_val = exe_m.group(1).strip()
-                                install_dir = str(Path(exe_val).parent)
-                            if not install_dir:
-                                install_dir = directory or ""
-                            if pfx_m:
-                                prefix_path = pfx_m.group(1).strip()
-                            if args_m:
-                                args_val = args_m.group(1).strip()
-                            if wd_m:
-                                working_dir_val = wd_m.group(1).strip()
-                        except Exception:
-                            pass
-                    except Exception:
-                        pass
-
-                return {
-                    "found": True,
-                    "id": row_id,
-                    "slug": slug,
-                    "name": name,
-                    "install_dir": install_dir,
-                    "exe": exe_val if yml_path else "",
-                    "args": args_val,
-                    "working_dir": working_dir_val,
-                    "yml_path": yml_path or "",
-                    "prefix_path": prefix_path,
-                    "kind": loc["kind"],
-                    "pga_db": str(pga),
-                }
-
-            return {"found": False, "error": "Game not found in any Lutris pga.db"}
-        except Exception as e:
-            return {"found": False, "error": str(e)}
+        locations = [loc for loc in Plugin._lutris_locations() if loc["pga_db"].exists()]
+        for loc in [loc for loc in locations if loc["kind"] == kind] or locations:
+            try:
+                games = lutris_config.read_games(loc["pga_db"])
+            except Exception as e:
+                decky.logger.warning(f"CopyDeck lutris pga.db error: {e}")
+                continue
+            for game in games:
+                if lutris_id in (str(game["id"]), f"slug:{game.get('slug')}"):
+                    return {"found": True, **Plugin._lutris_game_record(game, loc)}
+        return {"found": False, "error": "Game not found in any Lutris pga.db"}
 
     async def get_lutris_installed_games(self) -> List[Dict[str, Any]]:
         """Return all installed Lutris games from all known pga.db locations."""
-        import sqlite3 as _sqlite3, re as _re
         results = []
-        seen_ids: set = set()
         for loc in Plugin._lutris_locations():
-            pga = loc["pga_db"]
-            games_dir = loc["games_dir"]
-            if not pga.exists():
+            if not loc["pga_db"].exists():
                 continue
             try:
-                con = _sqlite3.connect(str(pga))
-                rows = con.execute(
-                    "SELECT id, slug, name, directory, runner FROM games"
-                ).fetchall()
-                con.close()
+                games = lutris_config.read_games(loc["pga_db"])
             except Exception as e:
                 decky.logger.warning(f"CopyDeck lutris games list error: {e}")
                 continue
-            for row_id, slug, name, directory, runner in rows:
-                key = f"{loc['kind']}:{row_id}"
-                if key in seen_ids:
-                    continue
-                seen_ids.add(key)
-                # Find YML
-                yml_path = ""
-                install_dir = directory or ""
-                prefix_path = ""
-                if games_dir.exists():
-                    matches = list(games_dir.glob(f"{slug}-*.yml"))
-                    if matches:
-                        yml_path = str(matches[0])
-                        try:
-                            raw = Path(yml_path).read_text()
-                            exe_m = _re.search(r"^\s+exe:\s+(.+)$", raw, _re.MULTILINE)
-                            pfx_m = _re.search(r"^\s+prefix:\s+(.+)$", raw, _re.MULTILINE)
-                            if exe_m:
-                                install_dir = str(Path(exe_m.group(1).strip()).parent)
-                            if not install_dir:
-                                install_dir = directory or ""
-                            if pfx_m:
-                                prefix_path = pfx_m.group(1).strip()
-                        except Exception:
-                            pass
-                results.append({
-                    "id": row_id,
-                    "slug": slug,
-                    "name": name,
-                    "runner": runner or "",
-                    "install_dir": install_dir,
-                    "yml_path": yml_path,
-                    "prefix_path": prefix_path,
-                    "kind": loc["kind"],
-                    "pga_db": str(pga),
-                })
+            results += [Plugin._lutris_game_record(g, loc) for g in games if g.get("installed")]
         return results
 
     async def update_lutris_paths(
@@ -3001,54 +2888,67 @@ class Plugin:
         new_working_dir: str = "",
     ) -> Dict[str, Any]:
         """
-        Update the Lutris YML config after a copy or manual set-target.
-        new_install_dir: the game's install folder (used to remap exe on copy).
+        Update the Lutris YML config after a manual set-target or a restore from history.
+        new_install_dir: the game's install folder (used if there is no exact exe path).
         new_prefix_path: if non-empty, updates the prefix field.
-        new_exe_path: if non-empty, writes this exact path to the exe field (set-target flow).
-                      If empty, exe is remapped as new_install_dir / old_exe_filename (copy flow).
+        new_exe_path: if non-empty, writes this exact path to the exe field.
         new_args: if non-empty, writes this to the args field.
         new_working_dir: if non-empty, writes this to the working_dir field.
         pga.db is intentionally NOT written — it is a Lutris-managed cache.
         """
-        import re as _re
-        errors = []
-
-        if yml_path and Path(yml_path).exists():
-            try:
-                raw = Path(yml_path).read_text()
-
-                exe_m = _re.search(r"^(\s+exe:\s+)(.+)$", raw, _re.MULTILINE)
-                if exe_m:
-                    if new_exe_path:
-                        # Explicit exe path (set-target flow) — write it directly
-                        new_exe = new_exe_path
-                    else:
-                        # Copy flow — remap exe filename into new install dir
-                        new_exe = str(Path(new_install_dir) / Path(exe_m.group(2).strip()).name)
-                    raw = raw[:exe_m.start(2)] + new_exe + raw[exe_m.end(2):]
-
-                if new_prefix_path:
-                    pfx_m = _re.search(r"^(\s+prefix:\s+)(.+)$", raw, _re.MULTILINE)
-                    if pfx_m:
-                        raw = raw[:pfx_m.start(2)] + new_prefix_path + raw[pfx_m.end(2):]
-
-                if new_args:
-                    args_m = _re.search(r"^(\s+args:\s+)(.+)$", raw, _re.MULTILINE)
-                    if args_m:
-                        raw = raw[:args_m.start(2)] + new_args + raw[args_m.end(2):]
-
-                if new_working_dir:
-                    wd_m = _re.search(r"^(\s+working_dir:\s+)(.+)$", raw, _re.MULTILINE)
-                    if wd_m:
-                        raw = raw[:wd_m.start(2)] + new_working_dir + raw[wd_m.end(2):]
-
-                Path(yml_path).write_text(raw)
-            except Exception as e:
-                errors.append(f"YML update failed: {e}")
-
-        if errors:
-            return {"success": False, "errors": errors}
+        try:
+            data = lutris_config.read_config(yml_path)
+            exe = lutris_config.game_values(data)["exe"]
+            if not new_exe_path and new_install_dir and exe:
+                new_exe_path = str(Path(new_install_dir) / Path(exe).name)
+            Plugin._set_lutris_values(yml_path, data, {
+                "exe": new_exe_path,
+                "prefix": new_prefix_path,
+                "args": new_args,
+                "working_dir": new_working_dir,
+            })
+        except LutrisConfigError as e:
+            return {"success": False, "errors": [str(e)]}
         return {"success": True}
+
+    @staticmethod
+    def _set_lutris_values(yml_path: str, data: Dict[str, Any], values: Dict[str, str]) -> None:
+        """Write the non-empty values to the game section of a config."""
+        if not isinstance(data.get("game"), dict):
+            data["game"] = {}
+        data["game"].update({k: v for k, v in values.items() if v})
+        lutris_config.write_config(yml_path, data)
+
+    @staticmethod
+    def _point_lutris_at_copy(yml_path: str, src: Optional[Path], dst: Optional[Path], new_prefix: str) -> None:
+        """Make a game's Lutris config use a finished copy.
+
+        src and dst are None if only the prefix was copied; the game's own paths
+        stay as they are then.
+        """
+        data = lutris_config.read_config(yml_path)
+        old = lutris_config.game_values(data)
+        new = {"prefix": new_prefix}
+        if src and dst:
+            new["working_dir"] = lutris_config.moved_path(old["working_dir"], str(src), str(dst)) or ""
+            if old["exe"]:
+                new["exe"] = Plugin._find_copied_exe(old["exe"], src, dst)
+        Plugin._set_lutris_values(yml_path, data, new)
+
+    @staticmethod
+    def _find_copied_exe(exe: str, src: Path, dst: Path) -> str:
+        """Path of the .exe in the copy, keeping the subfolders it is in."""
+        moved = lutris_config.moved_path(exe, str(src), str(dst))
+        if moved and Path(moved).exists():
+            return moved
+        # The files were found somewhere else than Lutris says, so look for the
+        # longest end of the old path that exists in the copy.
+        parts = Path(exe).parts[1:]
+        for i in range(len(parts)):
+            candidate = dst.joinpath(*parts[i:])
+            if candidate.exists():
+                return str(candidate)
+        raise LutrisConfigError(f"{Path(exe).name} is not in the copied folder")
 
     async def find_lutris_prefix(
         self,
@@ -3355,30 +3255,21 @@ class Plugin:
                             update(copied=copied_bytes)
                     _shutil.copystat(str(src_file), str(dst_file))
 
-            # Patch YML + pga.db to new paths
-            if lutris_id and (yml_path or pga_db):
+            # Point the game's YML at the copy
+            if lutris_id and yml_path:
                 update(stage="Updating Lutris config...")
-                import asyncio as _asyncio
                 new_prefix = (
                     str(Path(dst_prefix_dir) / src_prefix.name) if src_prefix and dst_prefix_dir
                     else str(dst / src_prefix.name) if src_prefix and dst
                     else ""
                 )
                 try:
-                    loop = _asyncio.new_event_loop()
-                    loop.run_until_complete(self.update_lutris_paths(
-                        pga_db=pga_db,
-                        lutris_id=lutris_id,
-                        yml_path=yml_path,
-                        # Only update install_dir when the game folder was actually copied.
-                        # Passing an empty/None install_dir when game was skipped would
-                        # corrupt the Lutris config.
-                        new_install_dir=str(dst) if copy_game and dst else "",
-                        new_prefix_path=new_prefix,
-                    ))
-                    loop.close()
-                except Exception as patch_err:
-                    decky.logger.warning(f"CopyDeck lutris path patch error: {patch_err}")
+                    Plugin._point_lutris_at_copy(yml_path, src, dst, new_prefix)
+                except LutrisConfigError as e:
+                    update(done=True, status="error", stage="Error",
+                           error=f"Files copied, but Lutris still uses the old location. {e}")
+                    decky.logger.warning(f"CopyDeck lutris config update {yml_path}: {e}")
+                    return
 
             update(done=True, status="done", stage="Done")
             decky.logger.info(f"CopyDeck lutris copy: {src} -> {dst} OK")

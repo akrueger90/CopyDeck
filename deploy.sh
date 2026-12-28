@@ -19,6 +19,8 @@ mkdir -p "$OUT_DIR/dist"
 cp "$SCRIPT_DIR/plugin.json"   "$OUT_DIR/"
 cp "$SCRIPT_DIR/main.py"       "$OUT_DIR/"
 cp "$SCRIPT_DIR/package.json"  "$OUT_DIR/"
+cp -r "$SCRIPT_DIR/py_modules" "$OUT_DIR/"
+find "$OUT_DIR/py_modules" -name __pycache__ -type d -prune -exec rm -rf {} +
 cp "$SCRIPT_DIR/dist/index.js" "$OUT_DIR/dist/"
 cp "$SCRIPT_DIR/dist/index.js.map" "$OUT_DIR/dist/" 2>/dev/null || true
 

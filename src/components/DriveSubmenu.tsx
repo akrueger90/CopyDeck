@@ -1233,7 +1233,9 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                             // lutrisPrefixPath is only recorded when the prefix was actually
                             // copied — if game-only, leave it blank so restore doesn't move it.
                             await addTargetHistory(numericAppid, {
-                              exe: currentExe || lutrisSrcDir,
+                              // The game's own .exe from Lutris, not the Steam shortcut's:
+                              // that one is Lutris itself.
+                              exe: lutrisGameInfo.exe || lutrisSrcDir,
                               startDir: currentSnapshot.startDir || lutrisSrcDir,
                               launchOptions: launchOptions ?? "",
                               isLutris: true,
@@ -1244,6 +1246,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                               lutrisPrefixPath: copyPrefix
                                 ? (lutrisPrefixSrcPath || lutrisGameInfo.prefix_path || "")
                                 : "",
+                              lutrisWorkingDir: lutrisGameInfo.working_dir ?? "",
                             });
                           } catch {}
                           break;
