@@ -2705,7 +2705,8 @@ export const FileBrowserPage: VFC = () => {
         ]
       : orderedTabs;
     
-    return sortedTabs.map(({ id, title, content, footer }) => ({ id, title, content, footer }));
+    // Steam renders the title as a React child, so elements work although it is typed as a string
+    return sortedTabs.map(({ id, title, content, footer }) => ({ id, title: title as string, content, footer }));
   }, [drives, tabsConfig, driveStates, makeStateUpdater, fileClipboard, handleExit, loadDrives, handleNavigateToDrive, handleAddTab, handleRemoveTab, handleRenameTab, handleSetDefaultDrive, handleUnsetDefaultDrive, promptRenameTab, promptRemoveTab, promptReorderTabs]);
   // Keep tabsRef in sync so handleTabButton always sees the latest list
   tabsRef.current = tabs;

@@ -4,10 +4,8 @@ import {
   DialogBody,
   DialogButton,
   DialogFooter,
-  fakeRenderComponent,
   findInReactTree,
-  findModuleByExport,
-  findInTree,
+  findVar,
   Focusable,
   MenuItem,
   MenuGroup,
@@ -17,7 +15,6 @@ import {
   showModal,
   showContextMenu,
   Menu,
-  type Export,
 } from "@decky/ui";
 import React, { useState, useEffect, useRef } from "react";
 import { toaster } from "@decky/api";
@@ -786,157 +783,50 @@ const COPYDECK_SUBMENU_KEY = "copydeck-submenu";
 
 // ── Menu patching ─────────────────────────────────────────────────────────────
 
-const isAppContextMenu = (items: any[]): boolean => {
-  if (!items?.length) return false;
-  return !!findInReactTree(
-    items,
-    (x: any) => x?.props?.onSelected?.toString?.().includes("launchSource")
-  );
+const buildMenuItems = (appid: number): any[] => {
+  const items: any[] = [];
+  if (_copyInMenu) spliceCopyToItem(items, appid, _subMenuInMenu);
+  if (_uninstallInMenu) spliceUninstallItem(items, appid, _subMenuInMenu);
+  spliceSetTargetItem(items, appid, _subMenuInMenu);
+  if (_browseInMenu) spliceBrowseItem(items, appid, _subMenuInMenu);
+
+  if (!_subMenuInMenu || items.length === 0) return items;
+  return [
+    <MenuGroup key={COPYDECK_SUBMENU_KEY} label="CopyDeck">
+      {items}
+    </MenuGroup>,
+  ];
 };
 
-const patchMenuItems = (menuItems: any[], appid: number) => {
-  let resolvedAppid = appid;
-  const parentOverview = menuItems.find(
-    (x: any) =>
-      x?._owner?.pendingProps?.overview?.appid &&
-      x._owner.pendingProps.overview.appid !== appid
-  );
-  if (parentOverview) {
-    resolvedAppid = parentOverview._owner.pendingProps.overview.appid;
-  }
-  const foundApp = findInTree(menuItems, (x: any) => x?.app?.appid, {
-    walkable: ["props", "children"],
-  });
-  if (foundApp?.app?.appid) {
-    resolvedAppid = foundApp.app.appid;
-  }
+// Steam's game context menu, recognised by its own method. Its name isn't part
+// of the client code any more, and other classes share its remaining methods.
+export const LibraryContextMenu = findVar(
+  (v: any) => typeof v?.prototype?.BuildManageSubmenu === "function"
+);
 
-  // Remove existing submenu wrapper so it can be re-inserted cleanly
-  const subIdx = menuItems.findIndex((item: any) => item?.key === COPYDECK_SUBMENU_KEY);
-  if (subIdx !== -1) menuItems.splice(subIdx, 1);
-
-  if (_subMenuInMenu) {
-    // Build individual items into a temp array, then wrap in a MenuGroup
-    const temp: any[] = [];
-    if (_copyInMenu) spliceCopyToItem(temp, resolvedAppid, true);
-    if (_uninstallInMenu) spliceUninstallItem(temp, resolvedAppid, true);
-    spliceSetTargetItem(temp, resolvedAppid, true);
-    if (_browseInMenu) spliceBrowseItem(temp, resolvedAppid, true);
-
-    if (temp.length === 0) return;
-
-    // Find insert position (before Properties)
-    const propertiesIdx = menuItems.findIndex((item: any) =>
-      findInReactTree(item, (x: any) =>
-        x?.onSelected?.toString?.().includes("AppProperties")
-      )
-    );
-    const insertIdx = propertiesIdx >= 0 ? propertiesIdx : menuItems.length;
-
-    menuItems.splice(
-      insertIdx,
-      0,
-      <MenuGroup key={COPYDECK_SUBMENU_KEY} label="CopyDeck">
-        {temp}
-      </MenuGroup>
-    );
-  } else {
-    if (_copyInMenu) spliceCopyToItem(menuItems, resolvedAppid);
-    if (_uninstallInMenu) spliceUninstallItem(menuItems, resolvedAppid);
-    spliceSetTargetItem(menuItems, resolvedAppid);
-    if (_browseInMenu) spliceBrowseItem(menuItems, resolvedAppid);
-  }
-};
-
-// ── LibraryContextMenu finder ─────────────────────────────────────────────────
-
-function getLibraryContextMenu(): any {
-  try {
-    const module = findModuleByExport((e: Export) =>
-      e?.toString?.()?.includes("().LibraryContextMenu")
-    ) as Record<string, unknown>;
-    const component = Object.values(module).find((s: unknown) =>
-      (s as any)?.toString?.()?.includes("navigator:")
-    ) as Function;
-    return fakeRenderComponent(component).type;
-  } catch {
-    return null;
-  }
-}
-
-export const LibraryContextMenu = getLibraryContextMenu();
-
-// ── Context menu patch ────────────────────────────────────────────────────────
-
-const contextMenuPatch = (LibraryContextMenuComponent: any) => {
-  if (!LibraryContextMenuComponent?.prototype) {
-    return { unpatch: () => null };
-  }
-  const patches: {
-    outer?: Patch;
-    inner?: Patch;
-    unpatch: () => void;
-  } = { unpatch: () => null };
-
-  patches.outer = afterPatch(
+// Steam calls BuildManageSubmenu(apps, client, getAppId) each time it renders
+// the menu, so items returned from here survive every re-render. Patching
+// `render` instead only reaches the first one: the class is a MobX observer,
+// which gives each instance its own render function.
+const contextMenuPatch = (LibraryContextMenuComponent: any): Patch =>
+  afterPatch(
     LibraryContextMenuComponent.prototype,
-    "render",
-    (_: Record<string, unknown>[], component: any) => {
-      let appid: number = 0;
-      if (component._owner?.pendingProps?.overview?.appid != null) {
-        appid = component._owner.pendingProps.overview.appid;
-      } else {
-        const found = findInTree(
-          component.props?.children,
-          (x: any) => x?.app?.appid,
-          { walkable: ["props", "children"] }
+    "BuildManageSubmenu",
+    ([apps]: any[], manageMenu: any) => {
+      const appid = apps?.length === 1 ? apps[0]?.appid : undefined;
+      if (!appid) return manageMenu;
+      try {
+        return (
+          <>
+            {manageMenu}
+            {buildMenuItems(appid)}
+          </>
         );
-        if (found?.app?.appid) appid = found.app.appid;
+      } catch (e) {
+        console.error("CopyDeck: could not add menu items", e);
+        return manageMenu;
       }
-
-      if (!patches.inner) {
-        patches.inner = afterPatch(component, "type", (_: any, ret: any) => {
-          afterPatch(ret.type.prototype, "render", (_: any, ret2: any) => {
-            const menuItems = ret2.props?.children?.[0];
-            if (!menuItems || !isAppContextMenu(menuItems)) return ret2;
-            try {
-              patchMenuItems(menuItems, appid);
-            } catch {
-              return ret2;
-            }
-            return ret2;
-          });
-          afterPatch(
-            ret.type.prototype,
-            "shouldComponentUpdate",
-            ([nextProps]: any, shouldUpdate: any) => {
-              try {
-                if (nextProps?.children) {
-                  patchMenuItems(nextProps.children, appid);
-                }
-              } catch {
-                return shouldUpdate;
-              }
-              return shouldUpdate;
-            }
-          );
-          return ret;
-        });
-      } else {
-        const menuItems = component.props?.children?.[0];
-        if (menuItems && isAppContextMenu(menuItems)) {
-          patchMenuItems(menuItems, appid);
-        }
-      }
-      return component;
     }
   );
-
-  patches.unpatch = () => {
-    patches.outer?.unpatch();
-    patches.inner?.unpatch();
-  };
-  return patches;
-};
 
 export default contextMenuPatch;
