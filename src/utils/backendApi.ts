@@ -688,6 +688,13 @@ export async function addTargetHistory(appid: string | number, snapshot: TargetS
   } catch {}
 }
 
+/** Read a game's history again after the backend changed it. */
+export async function reloadTargetHistory(appid: string): Promise<void> {
+  const cache: Record<string, TargetSnapshot[]> = (window as any).__copydeck_target_history ?? {};
+  cache[appid] = await getTargetHistory(appid);
+  (window as any).__copydeck_target_history = cache;
+}
+
 export async function removeTargetHistory(appid: string | number, exe?: string): Promise<void> {
   try {
     const hist = exe
@@ -805,4 +812,62 @@ export async function uninstallLutris(
 /** Steam appids of the Lutris games that can't start because their files can't be reached. */
 export async function getUnavailableGames(): Promise<string[]> {
   return call<[], string[]>("get_unavailable_games");
+}
+
+// ─── Whole game folders of Lutris games ──────────────────────────────────────
+
+export interface LutrisLibraryGame {
+  key: string;
+  name: string;
+  /** Steam appids of the game's shortcuts */
+  appids: string[];
+  folder: string;
+  /** Why folder is only a suggestion, or "" */
+  problem: string;
+}
+
+export interface GameFolderRequest {
+  key: string;
+  /** Name of the collection folder, "" for none */
+  collection: string;
+  /** Only set if the user picked the folder */
+  folder?: string;
+  overwrite?: boolean;
+}
+
+export interface PlannedGameFolder {
+  key: string;
+  name: string;
+  folder: string;
+  destination: string;
+  state: "ready" | "resume" | "exists" | "blocked";
+  reason: string;
+  size: number;
+  /** size without what is at the destination already */
+  needed: number;
+}
+
+export interface GameFolderPlan {
+  games: PlannedGameFolder[];
+  free: number;
+}
+
+export async function getLutrisLibrary(): Promise<LutrisLibraryGame[]> {
+  return call<[], LutrisLibraryGame[]>("get_lutris_library");
+}
+
+export async function getCollectionFolders(drive: string): Promise<string[]> {
+  return call<[string], string[]>("get_collection_folders", drive);
+}
+
+export async function planGameFolders(
+  drive: string,
+  requests: GameFolderRequest[],
+  withSizes: boolean,
+): Promise<GameFolderPlan> {
+  return call<[string, GameFolderRequest[], boolean], GameFolderPlan>("plan_game_folders", drive, requests, withSizes);
+}
+
+export async function queueGameFolders(drive: string, requests: GameFolderRequest[]): Promise<CopyResult> {
+  return call<[string, GameFolderRequest[]], CopyResult>("queue_game_folders", drive, requests);
 }

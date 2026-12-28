@@ -53,7 +53,8 @@ class Lutris:
                 " directory TEXT, installed INTEGER, configpath TEXT)"
             )
 
-    def add(self, name, exe, prefix="", directory="", installed=1, timestamp=1700000000, **game):
+    def add(self, name, exe, prefix="", directory="", installed=1, timestamp=None, **game):
+        timestamp = timestamp or 1700000000 + len(list(self.games_dir.iterdir()))
         slug = name.lower().replace(" ", "-")
         configpath = f"{slug}-{timestamp}"
         values = {"exe": str(exe), **game}

@@ -142,3 +142,20 @@ def _is_missing(path: str) -> bool:
                 return True
         current = os.path.join(current, part)
     return False
+
+
+def relocate(value: Any, old_dirs: List[str], new_dir: str) -> Any:
+    """A copy of a config (or a part of it) in which every path inside one of
+    old_dirs points into new_dir, also within longer texts such as arguments."""
+    if isinstance(value, dict):
+        return {k: relocate(v, old_dirs, new_dir) for k, v in value.items()}
+    if isinstance(value, list):
+        return [relocate(v, old_dirs, new_dir) for v in value]
+    if not isinstance(value, str):
+        return value
+    for old in sorted(old_dirs, key=len, reverse=True):
+        # Arguments may hold Windows paths, such as Z:\home\user\Games
+        for sep in ("/", "\\"):
+            pattern = r"(?<![\w./\\-])" + re.escape(old.replace("/", sep)) + r"(?=[/\\\"']|\Z)"
+            value = re.sub(pattern, lambda _: new_dir.replace("/", sep), value)
+    return value
