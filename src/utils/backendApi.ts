@@ -45,6 +45,10 @@ export interface JobProgress extends CopyProgress {
   pause_reason?: string | null;
   already_existed?: boolean;
   op?: string;
+  /** Whether a game folder is moved instead of copied */
+  move?: boolean;
+  /** Something the user should know although the job is done */
+  warning?: string;
   src?: string;
   dst_dir?: string;
   dst_library?: string;
@@ -868,6 +872,16 @@ export async function planGameFolders(
   return call<[string, GameFolderRequest[], boolean], GameFolderPlan>("plan_game_folders", drive, requests, withSizes);
 }
 
-export async function queueGameFolders(drive: string, requests: GameFolderRequest[]): Promise<CopyResult> {
-  return call<[string, GameFolderRequest[]], CopyResult>("queue_game_folders", drive, requests);
+/** move: remove each original once Lutris uses the copy */
+export async function queueGameFolders(
+  drive: string,
+  requests: GameFolderRequest[],
+  move: boolean,
+): Promise<CopyResult> {
+  return call<[string, GameFolderRequest[], boolean], CopyResult>("queue_game_folders", drive, requests, move);
+}
+
+/** Steam appids of the shortcuts whose game is being moved right now. */
+export async function getMovingGames(): Promise<string[]> {
+  return call<[], string[]>("get_moving_games");
 }

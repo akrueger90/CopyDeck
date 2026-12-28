@@ -2,6 +2,7 @@ import { addEventListener, removeEventListener } from "@decky/api";
 import { useEffect, useState } from "react";
 import {
   getAllDrives,
+  getLutrisLibrary,
   getSetting,
   reloadTargetHistory,
   setSetting,
@@ -14,6 +15,7 @@ import { refreshUnavailable } from "./unavailableGames";
 // Copying whole folders of Lutris games: the settings, and what follows from them.
 
 const ENABLED_SETTING = "whole_lutris_folders";
+const MOVE_SETTING = "offer_lutris_move";
 const DRIVES_SETTING = "lutris_drives"; // also read by the backend
 
 export interface DriveFolders {
@@ -25,10 +27,11 @@ export interface DriveFolders {
 
 export interface GameFolderSettings {
   enabled: boolean;
+  offerMove: boolean;
   drives: Record<string, DriveFolders>;
 }
 
-let settings: GameFolderSettings = { enabled: false, drives: {} };
+let settings: GameFolderSettings = { enabled: false, offerMove: false, drives: {} };
 const listeners = new Set<() => void>();
 
 export const gameFolderSettings = (): GameFolderSettings => settings;
@@ -38,6 +41,7 @@ export async function changeGameFolderSettings(change: Partial<GameFolderSetting
   listeners.forEach((listener) => listener());
   await Promise.all([
     setSetting(ENABLED_SETTING, String(settings.enabled)),
+    setSetting(MOVE_SETTING, String(settings.offerMove)),
     setSetting(DRIVES_SETTING, JSON.stringify(settings.drives)),
   ]);
 }
@@ -73,6 +77,23 @@ export async function getConnectedDrives(): Promise<Drive[]> {
   return (await getAllDrives()).filter((drive) => drive.path);
 }
 
+let lutrisAppids = new Set<string>();
+let lutrisAppidsRead = 0;
+
+/**
+ * Whether a shortcut belongs to a Lutris game, as far as known already. The
+ * game menu can't wait for an answer, so a game added just now may be missed once.
+ */
+export function isKnownLutrisGame(appid: number): boolean {
+  if (Date.now() - lutrisAppidsRead > 30_000) {
+    lutrisAppidsRead = Date.now();
+    getLutrisLibrary()
+      .then((games) => (lutrisAppids = new Set(games.flatMap((g) => g.appids))))
+      .catch((e) => console.error("CopyDeck: could not read the Lutris games", e));
+  }
+  return lutrisAppids.has(String(appid));
+}
+
 /** On some systems /home is a link to /var/home, and paths can hold either. */
 const withoutVar = (path: string): string => path.replace(/^\/var\/home\//, "/home/");
 
@@ -85,12 +106,14 @@ export function driveOf(path: string, drives: Drive[]): Drive | undefined {
 
 export function startGameFolders(): () => void {
   (async () => {
-    const [enabled, drives] = await Promise.all([
+    const [enabled, offerMove, drives] = await Promise.all([
       getSetting(ENABLED_SETTING, "false"),
+      getSetting(MOVE_SETTING, "false"),
       getSetting(DRIVES_SETTING, "{}"),
     ]);
-    settings = { enabled: enabled === "true", drives: JSON.parse(drives) };
+    settings = { enabled: enabled === "true", offerMove: offerMove === "true", drives: JSON.parse(drives) };
     listeners.forEach((listener) => listener());
+    if (settings.enabled) isKnownLutrisGame(0);
   })().catch((e) => console.error("CopyDeck: could not load the settings for whole game folders", e));
 
   const pathsChanged = (appids: string[]) => {

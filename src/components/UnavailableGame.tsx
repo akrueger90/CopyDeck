@@ -13,6 +13,7 @@ import {
 import { routerHook } from "@decky/api";
 import { useEffect } from "react";
 import { appidFromGameId } from "../lib/gameId";
+import { isMoving } from "../lib/movingGames";
 import {
   changeUnavailableSettings,
   isUnavailable,
@@ -56,11 +57,28 @@ const LaunchBlockedModal = ({ appid, gameId, closeModal }: { appid: number; game
   );
 };
 
+const MovingModal = ({ closeModal }: { closeModal?: () => void }) => (
+  <ModalRoot onCancel={closeModal}>
+    <DialogBody>
+      <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>This game is being moved</div>
+      <div style={{ fontSize: 14 }}>It can be started once CopyDeck is done. The CopyDeck panel shows how far it is.</div>
+    </DialogBody>
+    <DialogFooter>
+      <DialogButton onClick={() => closeModal?.()}>Close</DialogButton>
+    </DialogFooter>
+  </ModalRoot>
+);
+
 export function blockUnavailableLaunches(): () => void {
   const apps = (window as any).SteamClient?.Apps;
   const registration = apps?.RegisterForGameActionStart?.((actionId: number, gameId: string, action: string) => {
     if (action !== "LaunchApp") return;
     const appid = appidFromGameId(gameId);
+    if (isMoving(appid)) {
+      apps.CancelGameAction(actionId);
+      showModal(<MovingModal />, window);
+      return;
+    }
     if (!isUnavailable(appid)) return;
     apps.CancelGameAction(actionId);
     showModal(<LaunchBlockedModal appid={appid} gameId={String(gameId)} />, window);

@@ -110,13 +110,12 @@ function processResult(result: AllProgress) {
     } else {
       // Non-grouped job: Steam game copy, non-Steam folder copy, or single-file ROM copy
       const name = job.name ?? `App ${job._jobId}`;
-      const isNonSteam = job.op === "nonsteam" || job.op === "nonsteam_file";
       if (isAlreadyExisted) {
         playSound("deck_ui_toast");
         toaster.toast({ title: "Already on drive", body: name });
       } else {
         playSound("deck_ui_achievement_toast");
-        toaster.toast({ title: isNonSteam ? "Copied!" : "Copied!", body: name });
+        toaster.toast({ title: job.move ? "Moved!" : "Copied!", body: job.warning ? `${name}. ${job.warning}` : name });
       }
     }
   }
@@ -143,7 +142,7 @@ function processResult(result: AllProgress) {
       // Non-grouped job error: Steam game, non-Steam folder, or ROM file copy
       playSound("deck_ui_toast");
       toaster.toast({
-        title: "Copy error",
+        title: job.move ? "Move error" : "Copy error",
         body: job.error ? `${name}: ${job.error}` : name,
       });
     }

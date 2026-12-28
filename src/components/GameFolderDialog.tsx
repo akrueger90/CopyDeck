@@ -41,6 +41,8 @@ interface DialogOptions {
   drive: Drive;
   games: LutrisLibraryGame[];
   choices?: Choices;
+  /** Remove the originals afterwards */
+  move?: boolean;
 }
 
 const formatSize = (bytes: number): string =>
@@ -64,7 +66,7 @@ export function browseForFolder(initialPath: string, banner: string, onSelect: (
 /** Shows where games will go, lets the user settle what isn't clear, and starts copying. */
 export const showGameFolderDialog = (options: DialogOptions) => showModal(<GameFolderDialog {...options} />, window);
 
-const GameFolderDialog = ({ drive, games, choices: initial, closeModal }: DialogOptions & { closeModal?: () => void }) => {
+const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeModal }: DialogOptions & { closeModal?: () => void }) => {
   const [choices, setChoices] = useState<Choices>(
     () => initial ?? Object.fromEntries(games.map((g) => [g.key, { collection: collectionFolder(drive, g) }])),
   );
@@ -74,6 +76,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, closeModal }: Dialog
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const single = games.length === 1;
+  const verb = move ? "Move" : "Copy";
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
   const requests = games.filter((g) => choices[g.key].collection !== null).map((g) => request(g.key));
@@ -136,7 +139,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, closeModal }: Dialog
       closeModal?.();
       browseForFolder(game.folder || "/", `Choose the folder that holds all of ${game.name}`, (folder) =>
         showGameFolderDialog({
-          drive, games, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
+          drive, games, move, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
         }),
       );
     };
@@ -153,7 +156,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, closeModal }: Dialog
   const start = async () => {
     setStarting(true);
     try {
-      const result = await queueGameFolders(drive.path, ticked.map((entry) => ({ ...request(entry.key), overwrite })));
+      const result = await queueGameFolders(drive.path, ticked.map((entry) => ({ ...request(entry.key), overwrite })), move);
       if (!result.success) throw new Error(result.error);
       closeModal?.();
       toaster.toast({ title: "Queued", body: ticked.length === 1 ? ticked[0].name : `${ticked.length} games` });
@@ -191,7 +194,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, closeModal }: Dialog
             </div>
             {folder && <div style={{ color: "#aaa" }}>From: {folder}</div>}
             {entry?.destination && !undecided && <div style={{ color: "#80cbc4" }}>To: {entry.destination}</div>}
-            {entry?.state === "resume" && <div style={{ color: "#aaa" }}>Continues the copy that was interrupted.</div>}
+            {entry?.state === "resume" && <div style={{ color: "#aaa" }}>Continues where it was interrupted.</div>}
             {overwrite && (
               <div style={{ color: "#ffb74d" }}>This folder already exists. Overwrite deletes it completely first.</div>
             )}
@@ -227,15 +230,20 @@ const GameFolderDialog = ({ drive, games, choices: initial, closeModal }: Dialog
     <ModalRoot onCancel={closeModal}>
       <DialogBody>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-          {single ? `Copy ${games[0].name}` : "Copy games"} to {drive.label}
+          {verb} {single ? games[0].name : "games"} to {drive.label}
         </div>
+        {move && (
+          <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>
+            The original is removed once the copy is complete and Lutris uses it.
+          </div>
+        )}
         <div style={{ maxHeight: "50vh", overflowY: "auto" }}>{games.map(row)}</div>
         <div style={{ fontSize: 12, minHeight: 18, marginTop: 8, color: error || !fits ? "#e57373" : "#aaa" }}>{summary()}</div>
       </DialogBody>
       <DialogFooter>
         <Focusable flow-children="right" style={{ display: "flex", gap: 8 }}>
           <DialogButton onClick={start} disabled={starting || ticked.length === 0 || !measured || !fits}>
-            {overwrite ? "Overwrite" : single ? "Copy" : `Copy ${ticked.length}`}
+            {overwrite ? "Overwrite" : single ? verb : `${verb} ${ticked.length}`}
           </DialogButton>
           <DialogButton onClick={() => closeModal?.()}>Cancel</DialogButton>
         </Focusable>

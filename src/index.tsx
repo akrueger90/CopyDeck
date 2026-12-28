@@ -9,6 +9,7 @@ import { COPYDECK_BROWSER_ROUTE } from "./constants";
 import { blockUnavailableLaunches, patchGamePage } from "./components/UnavailableGame";
 import { startCoverMarks } from "./lib/coverMarks";
 import { startGameFolders } from "./lib/gameFolders";
+import { startMovingGames } from "./lib/movingGames";
 import { startUnavailableGames } from "./lib/unavailableGames";
 import { getTargetHistory, type TargetSnapshot } from "./utils/backendApi";
 
@@ -54,6 +55,7 @@ export default definePlugin(() => {
     : null;
   const stopUnavailableFeatures = startUnavailableFeatures();
   const stopGameFolders = startGameFolders();
+  const stopMovingGames = startMovingGames();
 
   return {
     title: <div className={staticClasses.Title}>CopyDeck</div>,
@@ -63,6 +65,7 @@ export default definePlugin(() => {
       stopJobNotifier();
       stopUnavailableFeatures();
       stopGameFolders();
+      stopMovingGames();
       menuPatches?.unpatch?.();
       routerHook.removeRoute(COPYDECK_BROWSER_ROUTE);
       _loginUnregisterer?.unregister();

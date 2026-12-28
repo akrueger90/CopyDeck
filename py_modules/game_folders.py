@@ -268,6 +268,8 @@ class FolderCopy:
         self._checkpoint()
         self.verify(self.partial)
         _sync(self.partial)
+        if scan(self.source) != entries:
+            raise FolderError("The game's files changed while they were copied.")
         self._checkpoint()
         os.rename(self.partial, self.destination)
 

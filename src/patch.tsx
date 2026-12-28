@@ -110,7 +110,7 @@ try {
 } catch {}
 // Also fire immediately in case the user is already logged in when the plugin loads
 _loadShortcutDirs();
-import { offerGameFolderCopy } from "./components/GameFolders";
+import { canOfferMove, offerGameFolderCopy } from "./components/GameFolders";
 import { showDriveSubmenu, showNonSteamDriveSubmenu, showNonSteamUninstallMenu, showLutrisUninstallMenu } from "./components/DriveSubmenu";
 
 // ── Cached settings ───────────────────────────────────────────────────────────
@@ -269,6 +269,21 @@ const spliceCopyToItem = (children: any[], appid: number, short = false) => {
     </MenuItem>
   );
 };
+
+const COPYDECK_MOVE_KEY = "copydeck-move";
+
+const moveItem = (appid: number, short: boolean) => (
+  <MenuItem
+    key={COPYDECK_MOVE_KEY}
+    onSelected={() =>
+      offerGameFolderCopy(appid, true).catch((e) =>
+        toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` })
+      )
+    }
+  >
+    <span style={{ color: "#69db7c" }}>{short ? "Move" : "Move (CopyDeck)"}</span>
+  </MenuItem>
+);
 
 // ── Uninstall helpers ─────────────────────────────────────────────────────────
 
@@ -793,6 +808,7 @@ const COPYDECK_SUBMENU_KEY = "copydeck-submenu";
 const buildMenuItems = (appid: number): any[] => {
   const items: any[] = [];
   if (_copyInMenu) spliceCopyToItem(items, appid, _subMenuInMenu);
+  if (_copyInMenu && canOfferMove(appid)) items.push(moveItem(appid, _subMenuInMenu));
   if (_uninstallInMenu) spliceUninstallItem(items, appid, _subMenuInMenu);
   spliceSetTargetItem(items, appid, _subMenuInMenu);
   if (_browseInMenu) spliceBrowseItem(items, appid, _subMenuInMenu);

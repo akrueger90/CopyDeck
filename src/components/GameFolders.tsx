@@ -20,6 +20,7 @@ import {
   folderName,
   gameFolderSettings,
   getConnectedDrives,
+  isKnownLutrisGame,
   joinPath,
   useGameFolderSettings,
   type DriveFolders,
@@ -33,10 +34,10 @@ import { SettingToggle } from "./SettingToggle";
 // ── Copying from the game menu ────────────────────────────────────────────────
 
 /**
- * Offer to copy the whole folder of a Lutris game.
+ * Offer to copy or move the whole folder of a Lutris game.
  * Returns false if that doesn't apply, so that the usual copy menu is needed.
  */
-export async function offerGameFolderCopy(appid: number): Promise<boolean> {
+export async function offerGameFolderCopy(appid: number, move = false): Promise<boolean> {
   if (!gameFolderSettings().enabled || (window as any).__copydeck_lutris_support === false) return false;
   const game = (await getLutrisLibrary()).find((g) => g.appids.includes(String(appid)));
   if (!game) return false;
@@ -48,9 +49,9 @@ export async function offerGameFolderCopy(appid: number): Promise<boolean> {
     return true;
   }
   showContextMenu(
-    <Menu label={`Copy ${game.name} to`} cancelText="Back">
+    <Menu label={`${move ? "Move" : "Copy"} ${game.name} to`} cancelText="Back">
       {targets.map((drive) => (
-        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game] })}>
+        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game], move })}>
           {drive.label}
           <span style={{ color: "#888", marginLeft: 16 }}>{formatStorageGb(drive.free_gb)} free</span>
         </MenuItem>
@@ -60,6 +61,12 @@ export async function offerGameFolderCopy(appid: number): Promise<boolean> {
   );
   return true;
 }
+
+/** Whether the game menu gets a Move entry. */
+export const canOfferMove = (appid: number): boolean => {
+  const { enabled, offerMove } = gameFolderSettings();
+  return enabled && offerMove && (window as any).__copydeck_lutris_support !== false && isKnownLutrisGame(appid);
+};
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
@@ -127,7 +134,7 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
 };
 
 export const GameFolderSettings = () => {
-  const { enabled } = useGameFolderSettings();
+  const { enabled, offerMove } = useGameFolderSettings();
   const [drives, setDrives] = useState<Drive[]>([]);
 
   useEffect(() => {
@@ -163,6 +170,14 @@ export const GameFolderSettings = () => {
           </PanelSectionRow>
         );
       })}
+      {enabled && (
+        <SettingToggle
+          label="Offer Move"
+          description="Adds a Move entry to the menu of Lutris games. It removes the original once the copy is complete and Lutris uses it."
+          value={offerMove}
+          onChange={(v) => changeGameFolderSettings({ offerMove: v })}
+        />
+      )}
     </>
   );
 };

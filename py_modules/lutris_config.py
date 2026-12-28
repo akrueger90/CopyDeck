@@ -96,6 +96,12 @@ def write_config(yml_path: str, data: Dict[str, Any]) -> None:
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, yml_path)
+        # So that the change is on the drive before any files of the game are removed
+        folder = os.open(os.path.dirname(yml_path), os.O_RDONLY)
+        try:
+            os.fsync(folder)
+        finally:
+            os.close(folder)
     except OSError as e:
         raise LutrisConfigError(f"Can't write the Lutris config: {e}") from e
     finally:

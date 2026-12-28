@@ -1,0 +1,201 @@
+import json
+import os
+import subprocess
+
+import folder_moves
+import game_folders
+import lutris_config
+import main
+import pytest
+from conftest import tree, transfer, write
+from game_folders import INFO_FILE, FolderCopy
+
+
+@pytest.fixture
+def quest(lutris, add_game):
+    key, folder, yml = add_game()
+    lutris.add_to_steam(int(key.split(":")[1]))
+    return key, folder, yml
+
+
+def history():
+    return [json.loads(v) for k, v in main.settings.values.items() if k.startswith("target_history_")]
+
+
+def test_move(plugin, lutris, quest, drive, home):
+    key, folder, yml = quest
+    before = tree(folder)
+    main.settings.values["target_history_3000000001"] = json.dumps(
+        [{"exe": f"{folder}/old.exe"}, {"exe": "/elsewhere/game.exe"}])
+    assert transfer(plugin, drive, key, "COUCH", move=True)["status"] == "done"
+    new = drive / "COUCH" / "Quest"
+    assert tree(new) == before
+    assert not folder.exists() and folder.parent.exists()
+    assert lutris.values(yml)["exe"] == f"{new}/Quest/game.exe"
+    assert not (new / INFO_FILE).exists()
+    assert history() == [[{"exe": "/elsewhere/game.exe"}]]
+    assert plugin._journal().entries() == []
+    # And back again
+    assert transfer(plugin, home, key, move=True)["status"] == "done"
+    assert tree(folder) == before and not new.exists()
+    assert lutris.values(yml)["exe"] == f"{folder}/Quest/game.exe"
+
+
+def test_overwriting_move(plugin, quest, drive):
+    key, folder, _ = quest
+    before = tree(folder)
+    write(drive / "Quest" / "old file")
+    assert transfer(plugin, drive, key, move=True, overwrite=True)["status"] == "done"
+    assert tree(drive / "Quest") == before
+
+
+class Crash(BaseException):
+    """The device losing its power: nothing gets to react to it."""
+
+
+def crash(*_, **__):
+    raise Crash
+
+
+def crash_after(function):
+    def wrapped(*args, **kwargs):
+        function(*args, **kwargs)
+        raise Crash
+    return wrapped
+
+
+def crash_during_removal(folder):
+    names = sorted(os.listdir(folder))
+    game_folders.shutil.rmtree(os.path.join(folder, names[0]))
+    raise Crash
+
+
+CRASHES = {
+    "while copying": (FolderCopy, "_copy_file", crash_after(FolderCopy._copy_file), False),
+    "before the check": (FolderCopy, "verify", crash, False),
+    "after copying": (FolderCopy, "run", crash_after(FolderCopy.run), False),
+    "after noting the move": (folder_moves.Journal, "add", crash_after(folder_moves.Journal.add), False),
+    "after updating Lutris": (lutris_config, "write_config", crash_after(lutris_config.write_config), True),
+    "before removing": (game_folders, "delete_tree", crash, True),
+    "while removing": (game_folders, "delete_tree", crash_during_removal, True),
+    "before clearing the note": (folder_moves.Journal, "remove", crash, True),
+}
+
+
+@pytest.mark.parametrize("point", CRASHES)
+def test_power_loss(plugin, lutris, quest, drive, monkeypatch, point):
+    key, folder, yml = quest
+    before = tree(folder)
+    owner, name, replacement, moved = CRASHES[point]
+    with monkeypatch.context() as m:
+        m.setattr(owner, name, replacement)
+        with pytest.raises(Crash):
+            transfer(plugin, drive, key, move=True)
+
+    plugin._finish_interrupted_moves()
+    where = drive / "Quest" if moved else folder
+    assert tree(where) == before
+    assert lutris.values(yml)["exe"] == f"{where}/Quest/game.exe"
+    assert folder.exists() != moved
+    assert plugin._journal().entries() == []
+    assert not (where / INFO_FILE).exists()
+    if not moved:
+        assert transfer(plugin, drive, key, move=True)["status"] == "done"
+        assert tree(drive / "Quest") == before and not folder.exists()
+
+
+def test_recovery_waits_for_the_drive(plugin, quest, drive, monkeypatch):
+    key, folder, _ = quest
+    with monkeypatch.context() as m:
+        m.setattr(game_folders, "delete_tree", crash)
+        with pytest.raises(Crash):
+            transfer(plugin, drive, key, move=True)
+    os.rename(drive / "Quest", drive / "gone")
+    plugin._finish_interrupted_moves()
+    assert folder.exists() and len(plugin._journal().entries()) == 1
+    os.rename(drive / "gone", drive / "Quest")
+    plugin._finish_interrupted_moves()
+    assert not folder.exists() and plugin._journal().entries() == []
+
+
+def test_recovery_keeps_files_the_copy_lacks(plugin, quest, drive, monkeypatch):
+    key, folder, _ = quest
+    with monkeypatch.context() as m:
+        m.setattr(game_folders, "delete_tree", crash)
+        with pytest.raises(Crash):
+            transfer(plugin, drive, key, move=True)
+    write(folder / "_prefix" / "new save")
+    plugin._finish_interrupted_moves()
+    assert (folder / "_prefix" / "new save").exists() and (folder / "Quest" / "game.exe").exists()
+
+
+def test_failed_lutris_update_keeps_the_original(plugin, lutris, quest, drive, monkeypatch):
+    key, folder, yml = quest
+    files, values = tree(folder), lutris.values(yml)
+    monkeypatch.setattr(lutris_config, "is_unavailable", lambda _: True)
+    assert transfer(plugin, drive, key, move=True)["status"] == "error"
+    assert (tree(folder), lutris.values(yml), plugin._journal().entries()) == (files, values, [])
+
+
+def test_drive_that_fails_keeps_the_original(plugin, lutris, quest, drive, monkeypatch):
+    key, folder, yml = quest
+    files, values = tree(folder), lutris.values(yml)
+    monkeypatch.setattr(game_folders, "_sync", lambda _: (_ for _ in ()).throw(OSError(5, "Input/output error")))
+    assert transfer(plugin, drive, key, move=True)["status"] == "error"
+    assert (tree(folder), lutris.values(yml)) == (files, values)
+
+
+def test_save_written_during_the_move_keeps_the_original(plugin, quest, drive, monkeypatch):
+    key, folder, _ = quest
+    save = folder / "_prefix/drive_c/saves/slot 1"
+    # Same size, so only the time tells
+    monkeypatch.setattr(game_folders, "_sync", lambda _: (write(save, "SAVED"), os.utime(save, (1, 1))))
+    result = transfer(plugin, drive, key, move=True)
+    assert "changed while" in result["error"]
+    assert save.read_text() == "SAVED"
+
+
+def test_original_that_cannot_be_removed(plugin, lutris, quest, drive, monkeypatch):
+    key, folder, yml = quest
+    with monkeypatch.context() as m:
+        m.setattr(game_folders.shutil, "rmtree", lambda _: (_ for _ in ()).throw(OSError(16, "Busy")))
+        result = transfer(plugin, drive, key, move=True)
+    assert result["status"] == "done" and str(folder) in result["warning"]
+    assert lutris.values(yml)["exe"] == f"{drive}/Quest/Quest/game.exe"
+    plugin._finish_interrupted_moves()
+    assert not folder.exists()
+
+
+@pytest.mark.parametrize("how", ["cwd", "prefix", "argument"])
+def test_running_game_is_not_moved(plugin, quest, drive, how):
+    key, folder, _ = quest
+    program = subprocess.Popen(
+        ["sh", "-c", "read x", str(folder / "Quest" / "game.exe") if how == "argument" else ""],
+        stdin=subprocess.PIPE, cwd=folder if how == "cwd" else "/",
+        env={"WINEPREFIX": str(folder / "_prefix")} if how == "prefix" else {},
+    )
+    try:
+        result = transfer(plugin, drive, key, move=True)
+        assert "running" in result["error"] and folder.exists()
+        assert not (drive / "Quest.copydeck-partial").exists()
+        assert transfer(plugin, drive, key)["status"] == "done"  # copying is fine
+    finally:
+        program.communicate(b"\n")
+
+
+def test_game_is_blocked_only_while_it_moves(plugin, quest, drive, monkeypatch):
+    seen = []
+    monkeypatch.setattr(main.Plugin, "_emit", lambda self, *event: seen.append(event))
+    transfer(plugin, drive, quest[0], move=True)
+    assert seen == [("lutris_moving", ["3000000001"]), ("lutris_moving", []), ("lutris_paths_changed", ["3000000001"])]
+
+
+def test_linked_folder_is_not_moved(plugin, lutris, home, drive):
+    real = home / "Elsewhere" / "Quest"
+    write(real / "game.exe")
+    (real / "_prefix").mkdir()
+    (home / "Games").mkdir()
+    (home / "Games" / "Quest").symlink_to(real)
+    game, _ = lutris.add("Quest", home / "Games/Quest/game.exe", home / "Games/Quest/_prefix")
+    assert "is a link" in transfer(plugin, drive, f"native:{game}", move=True)["error"]
+    assert (real / "game.exe").exists()

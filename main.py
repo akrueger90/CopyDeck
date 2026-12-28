@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional
 
 import decky
 import drive_watch
+import folder_moves
 import game_folders
 import lutris_config
 import steam_shortcuts
@@ -261,6 +262,8 @@ TARGET_HISTORY_MAX = 6  # the same as HISTORY_MAX in backendApi.ts
 
 class Plugin:
     _loop: Optional[asyncio.AbstractEventLoop] = None
+    _folder_lock = threading.Lock()  # held while a game folder is copied, moved or cleaned up
+    _moving: List[str] = []
     _copy_progress: Dict[str, Dict[str, Any]] = {}
     _copy_queue: List[Dict[str, Any]] = []
     _is_copying: bool = False
@@ -3483,10 +3486,13 @@ class Plugin:
             return {**entry, "state": "exists", "reason": "The destination folder already exists."}
         return {**entry, "state": "ready"}
 
-    async def queue_game_folders(self, drive: str, requests: List[Dict[str, Any]]) -> Dict[str, Any]:
+    async def queue_game_folders(
+        self, drive: str, requests: List[Dict[str, Any]], move: bool = False
+    ) -> Dict[str, Any]:
         """
         Copy whole game folders to a drive, one after another, and point Lutris
         at each copy. requests: as for plan_game_folders, plus overwrite.
+        move: remove each original once Lutris uses the copy.
         """
         plan = await self.plan_game_folders(drive, requests)
         jobs = []
@@ -3498,11 +3504,12 @@ class Plugin:
             jobs.append({
                 "job_id": job_id, "op": "game_folder", "drive": drive, "key": entry["key"], "name": entry["name"],
                 "folder": entry["folder"], "destination": entry["destination"],
-                "overwrite": bool(request.get("overwrite")),
+                "overwrite": bool(request.get("overwrite")), "move": move,
             })
             Plugin._copy_progress[job_id] = {
                 "copied": 0, "total": 0, "done": False, "error": None,
                 "name": entry["name"], "stage": "Queued", "status": "queued", "op": "game_folder",
+                "move": move,
                 "src_path": entry["folder"], "dst_dir": entry["destination"], "dest_path": entry["destination"],
                 # Only ever the unfinished copy: the destination may be the game itself by then
                 "partial_path": game_folders.partial_path(entry["destination"]),
@@ -3528,33 +3535,131 @@ class Plugin:
             if progress["status"] == "paused":
                 progress.update(status="copying", stage="Copying...")
 
+        def in_use() -> None:
+            if job["move"] and folder_moves.is_in_use(job["folder"]):
+                raise FolderError("The game is running, or a program is using its folder.")
+
         copy = game_folders.FolderCopy(
             job["folder"], job["destination"],
             progress=lambda copied, total: progress.update(copied=copied, total=total),
             checkpoint=checkpoint,
         )
+        stage = "Moving..." if job["move"] else "Copying..."
+        with Plugin._folder_lock:
+            try:
+                progress.update(status="copying", stage=stage)
+                game = Plugin._check_game_folder_job(job)
+                if job["move"]:
+                    folder_moves.check_removable(job["folder"])
+                    # Launches have to be blocked before looking for a running game
+                    self._set_moving(game["appids"])
+                in_use()
+                copy.run(overwrite=job["overwrite"])
+                in_use()
+                # From here on it is too late to cancel
+                progress.update(status="copying", stage="Updating Lutris...", done=False)
+                record = {
+                    "action": "move", "name": game["name"], "yml_path": game["yml_path"],
+                    "folder": job["folder"], "destination": job["destination"],
+                    "mount": folder_moves.mount_point(job["folder"]),
+                }
+                if job["move"]:
+                    Plugin._journal().add(record)
+                try:
+                    Plugin._point_lutris_at_folder(game, job["folder"], job["destination"])
+                except Exception:
+                    if job["move"]:
+                        Plugin._journal().remove(record)
+                    raise
+                copy.finish()
+                if job["move"]:
+                    Plugin._forget_old_targets(game, job["folder"])
+                    progress.update(stage="Removing the original...")
+                    if self._remove_original(record):
+                        Plugin._journal().remove(record)
+                    else:
+                        progress["warning"] = f"Some old files couldn't be removed: {job['folder']}"
+                else:
+                    Plugin._remember_old_target(game, job["folder"])
+                progress.update(status="done", stage="Done", done=True)
+                decky.logger.info(f"CopyDeck game folder: {job['folder']} -> {job['destination']} OK")
+            except game_folders.Cancelled:
+                progress.update(status="cancelled", stage="Cancelled", done=True)
+            except Exception as e:
+                decky.logger.warning(f"CopyDeck game folder {job['folder']} -> {job['destination']}: {e!r}")
+                progress.update(status="error", stage="Error", done=True, error=f"The game stays where it is. {e}")
+            finally:
+                self._set_moving([])
+                if progress["status"] == "done":
+                    self._emit("lutris_paths_changed", game["appids"])
+
+    def _set_moving(self, appids: List[str]) -> None:
+        if appids != Plugin._moving:
+            Plugin._moving = appids
+            self._emit("lutris_moving", appids)
+
+    async def get_moving_games(self) -> List[str]:
+        """Steam appids of the shortcuts whose game is being moved right now."""
+        return Plugin._moving
+
+    @staticmethod
+    def _journal() -> folder_moves.Journal:
+        return folder_moves.Journal(Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "game_folder_moves.json")
+
+    @staticmethod
+    def _remove_original(record: Dict[str, Any]) -> bool:
+        """Remove the original after a move. Returns whether nothing is left of it."""
         try:
-            progress.update(status="copying", stage="Copying...")
-            game = Plugin._check_game_folder_job(job)
-            copy.run(overwrite=job["overwrite"])
-            # From here on it is too late to cancel
-            progress.update(status="copying", stage="Updating Lutris...", done=False)
-            Plugin._point_lutris_at_folder(game, job["folder"], job["destination"])
-            copy.finish()
-            Plugin._remember_old_target(game, job["folder"])
-            self._emit("lutris_paths_changed", game["appids"])
-            progress.update(status="done", stage="Done", done=True)
-            decky.logger.info(f"CopyDeck game folder: {job['folder']} -> {job['destination']} OK")
-        except game_folders.Cancelled:
-            progress.update(status="cancelled", stage="Cancelled", done=True)
-        except Exception as e:
-            decky.logger.warning(f"CopyDeck game folder {job['folder']} -> {job['destination']}: {e!r}")
-            progress.update(status="error", stage="Error", done=True, error=f"The game stays where it is. {e}")
+            game_folders.delete_tree(record["folder"])
+            return True
+        except (OSError, FolderError) as e:
+            decky.logger.warning(f"CopyDeck: could not remove {record['folder']}: {e}")
+            return False
+
+    def _finish_interrupted_moves(self) -> None:
+        """Sort out moves that were interrupted after they began to change things."""
+        with Plugin._folder_lock:
+            for record in Plugin._journal().entries():
+                try:
+                    if self._finish_interrupted_move(record):
+                        Plugin._journal().remove(record)
+                except Exception as e:
+                    decky.logger.warning(f"CopyDeck: could not sort out the move of {record}: {e!r}")
+
+    def _finish_interrupted_move(self, record: Dict[str, Any]) -> bool:
+        """Returns whether nothing more has to be done, now or later."""
+        folder, destination = record["folder"], record["destination"]
+        values = lutris_config.game_values(lutris_config.read_config(record["yml_path"]))
+        if not folder_moves.points_into(values, destination):
+            return True  # Lutris uses the original or something else, so nothing may be removed
+        if not os.path.isdir(destination) or not os.path.ismount(record["mount"]):
+            return False  # a drive isn't connected
+        copy = game_folders.FolderCopy(folder, destination)
+        if os.path.isdir(folder):
+            try:
+                copy.verify(destination)
+            except FolderError as e:
+                decky.logger.warning(f"CopyDeck: leaving {folder} as it is after an interrupted move: {e}")
+                copy.finish()
+                return True
+            if folder_moves.is_in_use(folder) or not self._remove_original(record):
+                return False
+        copy.finish()
+        decky.logger.info(f"CopyDeck: finished the interrupted move {folder} -> {destination}")
+        return True
 
     def _emit(self, event: str, *args: Any) -> None:
         """Send an event to the frontend from a worker thread."""
         if self._loop:
             asyncio.run_coroutine_threadsafe(decky.emit(event, *args), self._loop)
+
+    @staticmethod
+    def _target_history(appid: str) -> List[Dict[str, Any]]:
+        try:
+            history = json.loads(settings.getSetting(f"target_history_{appid}", "[]"))
+            return [h for h in history if isinstance(h, dict)]
+        except (TypeError, ValueError):
+            return []
 
     @staticmethod
     def _remember_old_target(game: Dict[str, Any], old: str) -> None:
@@ -3568,13 +3673,21 @@ class Plugin:
             "lutrisWorkingDir": game["working_dir"],
         }
         for appid in game["appids"]:
-            key = f"target_history_{appid}"
-            try:
-                history = json.loads(settings.getSetting(key, "[]"))
-            except (TypeError, ValueError):
-                history = []
-            history = [h for h in history if not isinstance(h, dict) or h.get("exe") != game["exe"]]
-            settings.setSetting(key, json.dumps([snapshot, *history][:TARGET_HISTORY_MAX]))
+            history = [h for h in Plugin._target_history(appid) if h.get("exe") != game["exe"]]
+            settings.setSetting(f"target_history_{appid}", json.dumps([snapshot, *history][:TARGET_HISTORY_MAX]))
+
+    @staticmethod
+    def _forget_old_targets(game: Dict[str, Any], old: str) -> None:
+        """Remove the entries of the target history that lead into a folder that is gone."""
+        names = game_folders.spellings(old)
+        for appid in game["appids"]:
+            history = Plugin._target_history(appid)
+            kept = [
+                h for h in history
+                if not any(lutris_config.moved_path(str(h.get("exe", "")).strip('"'), name, name) for name in names)
+            ]
+            if kept != history:
+                settings.setSetting(f"target_history_{appid}", json.dumps(kept))
 
     @staticmethod
     def _check_game_folder_job(job: Dict[str, Any]) -> Dict[str, Any]:
@@ -3600,8 +3713,8 @@ class Plugin:
         """Change every path into the old game folder. On failure nothing is changed."""
         before = lutris_config.read_config(game["yml_path"])
         after = lutris_config.relocate(before, game_folders.spellings(old), new)
-        lutris_config.write_config(game["yml_path"], after)
         try:
+            lutris_config.write_config(game["yml_path"], after)
             values = lutris_config.game_values(lutris_config.read_config(game["yml_path"]))
             exe = os.path.expanduser(values["exe"])
             if not game_folders.is_inside(exe, new) or lutris_config.is_unavailable(values):
@@ -3893,8 +4006,8 @@ class Plugin:
             return {"success": False, "error": "Cannot eject internal storage"}
         for job in Plugin._copy_progress.values():
             if job.get("status") in ("copying", "queued", "paused"):
-                dst = job.get("dst_library", "")
-                src = job.get("src_library", "")
+                dst = job.get("dst_library") or job.get("dst_dir", "")
+                src = job.get("src_library") or job.get("src_path", "")
                 if (dst and path_str in dst) or (src and path_str in src):
                     return {"success": False, "error": "Drive is in use by an active copy"}
 
@@ -4418,9 +4531,16 @@ class Plugin:
         asyncio.ensure_future(self._watch_drives())
         self._loop = asyncio.get_running_loop()
         self._stop_watching = threading.Event()
-        threading.Thread(
-            target=drive_watch.watch, args=(lambda: self._emit("mounts_changed"), self._stop_watching), daemon=True
-        ).start()
+
+        def mounts_changed() -> None:
+            self._emit("mounts_changed")
+            self._finish_interrupted_moves()
+
+        def watch_mounts() -> None:
+            self._finish_interrupted_moves()
+            drive_watch.watch(mounts_changed, self._stop_watching)
+
+        threading.Thread(target=watch_mounts, daemon=True).start()
 
     async def _watch_drives(self) -> None:
         """Watch for drive plug/unplug/mount/unmount via dbus-monitor.

@@ -6,62 +6,8 @@ import game_folders
 import lutris_config
 import main
 import pytest
-from conftest import write
+from conftest import plan, run, transfer, tree, write
 from game_folders import FolderCopy, FolderError
-
-
-def run(coro):
-    return asyncio.run(coro)
-
-
-@pytest.fixture
-def drive(tmp_path, monkeypatch):
-    """An external drive with collection folders switched on."""
-    path = tmp_path / "media" / "DRIVE"
-    path.mkdir(parents=True)
-    is_mount = os.path.ismount
-    monkeypatch.setattr(os.path, "ismount", lambda p: str(p) == str(path) or is_mount(p))
-    main.settings.values["lutris_drives"] = json.dumps({str(path): {"base": "", "collections": True}})
-    yield path
-    main.settings.values.clear()
-
-
-@pytest.fixture
-def add_game(lutris, home):
-    """Adds a game in the newer layout (files in a subfolder) or the older one."""
-    def add(name="Quest", subfolder=True, parent=None):
-        folder = (parent or home / "Games") / name
-        exe = write((folder / name if subfolder else folder) / "game.exe", "x" * 1000)
-        prefix = folder / "_prefix"
-        write(prefix / "drive_c" / "saves" / "slot 1", "saved")
-        (prefix / "drive_c" / "empty").mkdir()
-        (prefix / "dosdevices").mkdir()
-        (prefix / "dosdevices" / "c:").symlink_to("../drive_c")
-        (prefix / "dosdevices" / "z:").symlink_to("/")
-        (prefix / "dosdevices" / "g:").symlink_to(folder)
-        game, yml = lutris.add(name, exe, prefix, working_dir=str(exe.parent), args=f'-data "{folder}/data"')
-        return f"native:{game}", folder, yml
-    return add
-
-
-def plan(plugin, drive, key, collection="", **request):
-    result = run(plugin.plan_game_folders(str(drive), [{"key": key, "collection": collection, **request}]))
-    return result["games"][0]
-
-
-def transfer(plugin, drive, key, collection="", **request):
-    """Queue one game, run it to its end and return its progress entry."""
-    main.Plugin._is_copying = True  # so that queueing doesn't start a thread
-    result = run(plugin.queue_game_folders(str(drive), [{"key": key, "collection": collection, **request}]))
-    main.Plugin._is_copying = False
-    if not result["success"]:
-        return {"status": "refused", "error": result["error"]}
-    plugin._run_queue_sync()
-    return list(plugin._copy_progress.values())[-1]
-
-
-def tree(folder):
-    return {p: (e.kind, e.size) for p, e in game_folders.scan(str(folder)).items()}
 
 
 # ── Finding the folder ────────────────────────────────────────────────────────
