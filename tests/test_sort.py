@@ -14,7 +14,7 @@ def sort(plugin, drive, *games):
 
 
 def reasons(plugin, drive, *games):
-    plan = run(plugin.plan_game_folders(str(drive), [{"key": k, "collection": c} for k, c in games], False, True))
+    plan = run(plugin.plan_game_folders(str(drive), [{"key": k, "collection": c} for k, c in games], "sort"))
     return [(g["state"], g["reason"]) for g in plan["games"]]
 
 
@@ -111,7 +111,7 @@ def test_power_loss(plugin, lutris, quest, home, monkeypatch, point):
     with monkeypatch.context() as m:
         m.setattr(owner, name, replacement)
         # asyncio would pass it on to the thread that waits, so go around it
-        entry = run(plugin.plan_game_folders(str(home), [{"key": key, "collection": "Couch"}], False, True))["games"][0]
+        entry = run(plugin.plan_game_folders(str(home), [{"key": key, "collection": "Couch"}], "sort"))["games"][0]
         with pytest.raises(Crash):
             plugin._sort_game_folder(entry, str(home / "Games"))
     plugin._finish_interrupted_moves()
@@ -127,7 +127,7 @@ def test_rename_lost_by_a_power_cut(plugin, lutris, quest, home, monkeypatch):
     key, folder, yml = quest
     with monkeypatch.context() as m:
         m.setattr(folder_moves.Journal, "remove", crash)
-        entry = run(plugin.plan_game_folders(str(home), [{"key": key, "collection": "Couch"}], False, True))["games"][0]
+        entry = run(plugin.plan_game_folders(str(home), [{"key": key, "collection": "Couch"}], "sort"))["games"][0]
         with pytest.raises(Crash):
             plugin._sort_game_folder(entry, str(home / "Games"))
     new = home / "Games" / "Couch" / "Quest"

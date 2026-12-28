@@ -38,6 +38,7 @@ import {
 } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { subscribeToProgress } from "../lib/jobNotifier";
+import { LutrisBulkSection } from "./LutrisBulkSection";
 import type { BatchJob } from "./MultiSelectPanel";
 
 function formatSize(bytes: number): string {
@@ -1982,6 +1983,7 @@ export function CopyGamesMenu({
             </div>
           );
         })}
+        <LutrisBulkSection search={searchLower} onCancel={handleCancel} />
       </Focusable>
     </ModalRoot>
   );

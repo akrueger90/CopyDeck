@@ -91,15 +91,13 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     setPlan(null);
     setError("");
     (async () => {
-      const next = await planGameFolders(drive.path, requests, { sort: action === "sort" });
+      const next = await planGameFolders(drive.path, requests, action);
       if (!isLatest()) return;
       setPlan(next);
       if (action === "sort") return; // stays on the drive, so the size doesn't matter
       const unknown = next.games.filter((g) => g.state !== "blocked" && g.state !== "there" && !sizes[sizeKey(g)]).map((g) => g.key);
       if (unknown.length === 0) return;
-      const measured = await planGameFolders(drive.path, requests.filter((r) => unknown.includes(r.key)), {
-        withSizes: true,
-      });
+      const measured = await planGameFolders(drive.path, requests.filter((r) => unknown.includes(r.key)), action, true);
       setSizes((s) => ({ ...s, ...Object.fromEntries(measured.games.map((g) => [sizeKey(g), g])) }));
     })().catch((e) => isLatest() && setError(String(e?.message ?? e)));
   }, [requestId]);

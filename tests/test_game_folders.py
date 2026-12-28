@@ -86,7 +86,7 @@ def test_collection_folders_exclude_games(plugin, add_game, drive):
 def test_two_games_for_one_place(plugin, add_game, drive, home):
     one, _, _ = add_game("Quest")
     two, _, _ = add_game("Quest", parent=home / "Old")
-    result = run(plugin.plan_game_folders(str(drive), [{"key": one}, {"key": two}], True))
+    result = run(plugin.plan_game_folders(str(drive), [{"key": one}, {"key": two}], "copy", True))
     assert [g["state"] for g in result["games"]] == ["ready", "blocked"]
     assert result["games"][0]["size"] == 1005
 
@@ -171,7 +171,7 @@ def test_interrupted_copy_is_continued(plugin, lutris, add_game, drive, monkeypa
     original = FolderCopy._copy_file
     monkeypatch.setattr(FolderCopy, "_copy_file", lambda s, p, *a: (copied.append(p), original(s, p, *a))[1])
     assert plan(plugin, drive, key)["state"] == "resume"
-    sizes = run(plugin.plan_game_folders(str(drive), [{"key": key}], True))["games"][0]
+    sizes = run(plugin.plan_game_folders(str(drive), [{"key": key}], "copy", True))["games"][0]
     assert (sizes["size"], sizes["needed"]) == (1005, 0)
     assert transfer(plugin, drive, key)["status"] == "done"
     assert copied == ["_prefix/drive_c/saves/slot 1"]

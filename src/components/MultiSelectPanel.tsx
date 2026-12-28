@@ -35,6 +35,7 @@ import {
   type Game,
   type Drive,
 } from "../utils/backendApi";
+import { useGameFolderSettings } from "../lib/gameFolders";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
 import { GameFolderSettings, NotForLutrisGames } from "./GameFolders";
@@ -53,6 +54,7 @@ export interface BatchJob {
 }
 
 export function MultiSelectPanel() {
+  const gameFolders = useGameFolderSettings();
   const [games, setGames] = useState<Game[]>([]);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [loading, setLoading] = useState(true);
@@ -394,7 +396,7 @@ export function MultiSelectPanel() {
           <ButtonItem
             layout="below"
             onClick={openGamesMenu}
-            disabled={games.length === 0}
+            disabled={games.length === 0 && !gameFolders.enabled}
           >
             Select Games
           </ButtonItem>

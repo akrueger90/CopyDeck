@@ -867,10 +867,11 @@ export async function getCollectionFolders(drive: string): Promise<string[]> {
 export async function planGameFolders(
   drive: string,
   requests: GameFolderRequest[],
-  options: { withSizes?: boolean; sort?: boolean } = {},
+  action: "copy" | "move" | "sort",
+  withSizes = false,
 ): Promise<GameFolderPlan> {
-  return call<[string, GameFolderRequest[], boolean, boolean], GameFolderPlan>(
-    "plan_game_folders", drive, requests, options.withSizes ?? false, options.sort ?? false
+  return call<[string, GameFolderRequest[], string, boolean], GameFolderPlan>(
+    "plan_game_folders", drive, requests, action, withSizes
   );
 }
 

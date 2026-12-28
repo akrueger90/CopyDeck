@@ -7,7 +7,7 @@ import game_folders
 import lutris_config
 import main
 import pytest
-from conftest import Crash, crash, crash_after, transfer, tree, write
+from conftest import Crash, crash, crash_after, run, transfer, tree, write
 from game_folders import INFO_FILE, FolderCopy
 
 
@@ -154,7 +154,7 @@ def test_running_game_is_not_moved(plugin, quest, drive, how):
     )
     try:
         result = transfer(plugin, drive, key, move=True)
-        assert "running" in result["error"] and folder.exists()
+        assert result["status"] == "refused" and "running" in result["error"] and folder.exists()
         assert not (drive / "Quest.copydeck-partial").exists()
         assert transfer(plugin, drive, key)["status"] == "done"  # copying is fine
     finally:
@@ -177,3 +177,21 @@ def test_linked_folder_is_not_moved(plugin, lutris, home, drive):
     game, _ = lutris.add("Quest", home / "Games/Quest/game.exe", home / "Games/Quest/_prefix")
     assert "is a link" in transfer(plugin, drive, f"native:{game}", move=True)["error"]
     assert (real / "game.exe").exists()
+
+
+def test_several_games_go_one_after_another(plugin, lutris, quest, add_game, drive):
+    key, folder, yml = quest
+    other, other_folder, _ = add_game("Other")
+    main.Plugin._is_copying = True
+    run(plugin.queue_game_folders(str(drive), [{"key": key, "collection": "A"}, {"key": other, "collection": "B"}], True))
+    main.Plugin._is_copying = False
+    (folder / "_prefix").rename(folder / "gone")  # the first one fails, the second goes on
+    plugin._run_queue_sync()
+    assert [p["status"] for p in plugin._copy_progress.values()] == ["error", "done"]
+    assert folder.exists() and not other_folder.exists() and (drive / "B" / "Other").exists()
+
+
+def test_running_game_that_started_while_queued(plugin, quest, drive, monkeypatch):
+    monkeypatch.setattr(folder_moves, "is_in_use", lambda _, answers=iter([False, False, True]): next(answers))
+    result = transfer(plugin, drive, quest[0], move=True)
+    assert "running" in result["error"] and quest[1].exists()

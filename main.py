@@ -3400,7 +3400,7 @@ class Plugin:
         return await asyncio.to_thread(read)
 
     async def plan_game_folders(
-        self, drive: str, requests: List[Dict[str, Any]], with_sizes: bool = False, sort: bool = False
+        self, drive: str, requests: List[Dict[str, Any]], action: str = "copy", with_sizes: bool = False
     ) -> Dict[str, Any]:
         """
         Work out where games would go on a drive, without changing anything.
@@ -3408,7 +3408,7 @@ class Plugin:
           collection folder, "" for none. folder is only set if the user picked one.
         Returns { games: [{ key, name, folder, destination, state, reason, size, needed }], free }.
         needed is the size without what is at the destination already.
-        sort: plan for sort_game_folders, which never replaces or continues anything.
+        action: "copy", "move" or "sort". Sorting never replaces or continues anything.
         state: "ready", "resume" (continues an unfinished copy), "exists" (needs
           overwriting), "there" (nothing to do) or "blocked", with a reason for
           the last three.
@@ -3427,12 +3427,14 @@ class Plugin:
                                and game_folders.is_inside(entry["destination"], folder)), "")
                 if around:
                     entry.update(state="blocked", reason=f"The destination is inside the folder of {around}.")
-                elif sort and entry["state"] != "ready":
+                elif action == "sort" and entry["state"] != "ready":
                     entry.update(state="blocked", reason="The destination folder already exists.")
-                elif sort:
+                else:
                     try:
-                        folder_moves.check_removable(entry["folder"])
-                        if folder_moves.is_in_use(entry["folder"]):
+                        if action != "copy":
+                            folder_moves.check_removable(entry["folder"])
+                        # A single copy may be tried anyway. It fails if files change meanwhile.
+                        if (action != "copy" or len(requests) > 1) and folder_moves.is_in_use(entry["folder"]):
                             raise FolderError("The game is running, or a program is using its folder.")
                     except FolderError as e:
                         entry.update(state="blocked", reason=str(e))
@@ -3512,7 +3514,7 @@ class Plugin:
         at each copy. requests: as for plan_game_folders, plus overwrite.
         move: remove each original once Lutris uses the copy.
         """
-        plan = await self.plan_game_folders(drive, requests)
+        plan = await self.plan_game_folders(drive, requests, "move" if move else "copy")
         jobs = []
         for request, entry in zip(requests, plan["games"]):
             allowed = ("ready", "resume", "exists") if request.get("overwrite") else ("ready", "resume")
@@ -3639,7 +3641,7 @@ class Plugin:
             self._emit("lutris_paths_changed", changed)
             return failed
 
-        plan = await self.plan_game_folders(drive, requests, False, True)
+        plan = await self.plan_game_folders(drive, requests, "sort")
         return {"success": True, "failed": await asyncio.to_thread(sort)}
 
     def _sort_game_folder(self, entry: Dict[str, Any], base: str) -> List[str]:
