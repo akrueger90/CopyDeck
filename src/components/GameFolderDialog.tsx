@@ -20,6 +20,7 @@ import {
   getCollectionFolders,
   planGameFolders,
   queueGameFolders,
+  sortGameFolders,
   type Drive,
   type GameFolderPlan,
   type LutrisLibraryGame,
@@ -41,8 +42,7 @@ interface DialogOptions {
   drive: Drive;
   games: LutrisLibraryGame[];
   choices?: Choices;
-  /** Remove the originals afterwards */
-  move?: boolean;
+  action: "copy" | "move" | "sort";
 }
 
 const formatSize = (bytes: number): string =>
@@ -66,7 +66,7 @@ export function browseForFolder(initialPath: string, banner: string, onSelect: (
 /** Shows where games will go, lets the user settle what isn't clear, and starts copying. */
 export const showGameFolderDialog = (options: DialogOptions) => showModal(<GameFolderDialog {...options} />, window);
 
-const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeModal }: DialogOptions & { closeModal?: () => void }) => {
+const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }: DialogOptions & { closeModal?: () => void }) => {
   const [choices, setChoices] = useState<Choices>(
     () => initial ?? Object.fromEntries(games.map((g) => [g.key, { collection: collectionFolder(drive, g) }])),
   );
@@ -75,8 +75,8 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const [sizes, setSizes] = useState<Record<string, PlannedGameFolder>>({});
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
-  const single = games.length === 1;
-  const verb = move ? "Move" : "Copy";
+  const single = games.length === 1 && action !== "sort";
+  const verb = { copy: "Copy", move: "Move", sort: "Sort" }[action];
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
   const requests = games.filter((g) => choices[g.key].collection !== null).map((g) => request(g.key));
@@ -91,12 +91,15 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
     setPlan(null);
     setError("");
     (async () => {
-      const next = await planGameFolders(drive.path, requests, false);
+      const next = await planGameFolders(drive.path, requests, { sort: action === "sort" });
       if (!isLatest()) return;
       setPlan(next);
-      const unknown = next.games.filter((g) => g.state !== "blocked" && !sizes[sizeKey(g)]).map((g) => g.key);
+      if (action === "sort") return; // stays on the drive, so the size doesn't matter
+      const unknown = next.games.filter((g) => g.state !== "blocked" && g.state !== "there" && !sizes[sizeKey(g)]).map((g) => g.key);
       if (unknown.length === 0) return;
-      const measured = await planGameFolders(drive.path, requests.filter((r) => unknown.includes(r.key)), true);
+      const measured = await planGameFolders(drive.path, requests.filter((r) => unknown.includes(r.key)), {
+        withSizes: true,
+      });
       setSizes((s) => ({ ...s, ...Object.fromEntries(measured.games.map((g) => [sizeKey(g), g])) }));
     })().catch((e) => isLatest() && setError(String(e?.message ?? e)));
   }, [requestId]);
@@ -107,7 +110,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const isTicked = (key: string) => canStart(planned(key)) && (single || choices[key].ticked !== false);
 
   const ticked = games.map((g) => planned(g.key)).filter((entry): entry is PlannedGameFolder => !!entry && isTicked(entry.key));
-  const measured = ticked.every((entry) => sizes[sizeKey(entry)]);
+  const measured = action === "sort" || ticked.every((entry) => sizes[sizeKey(entry)]);
   const needed = ticked.reduce((sum, entry) => sum + (sizes[sizeKey(entry)]?.needed ?? 0), 0);
   const fits = !plan || needed <= plan.free;
   const overwrite = single && ticked[0]?.state === "exists";
@@ -139,7 +142,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
       closeModal?.();
       browseForFolder(game.folder || "/", `Choose the folder that holds all of ${game.name}`, (folder) =>
         showGameFolderDialog({
-          drive, games, move, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
+          drive, games, action, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
         }),
       );
     };
@@ -156,7 +159,15 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const start = async () => {
     setStarting(true);
     try {
-      const result = await queueGameFolders(drive.path, ticked.map((entry) => ({ ...request(entry.key), overwrite })), move);
+      const chosen = ticked.map((entry) => ({ ...request(entry.key), overwrite }));
+      if (action === "sort") {
+        const result = await sortGameFolders(drive.path, chosen);
+        if (!result.success) throw new Error(result.error);
+        closeModal?.();
+        showModal(<SortResult sorted={chosen.length - result.failed.length} failed={result.failed} />, window);
+        return;
+      }
+      const result = await queueGameFolders(drive.path, chosen, action === "move");
       if (!result.success) throw new Error(result.error);
       closeModal?.();
       toaster.toast({ title: "Queued", body: ticked.length === 1 ? ticked[0].name : `${ticked.length} games` });
@@ -174,7 +185,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
     const undecided = choice.collection === null;
     const problem = undecided
       ? "It isn't clear which collection folder this game belongs in."
-      : entry?.state === "blocked" || (entry?.state === "exists" && !single) ? entry.reason : "";
+      : entry?.state === "blocked" || entry?.state === "there" || (entry?.state === "exists" && !single) ? entry.reason : "";
     const size = entry && sizes[sizeKey(entry)]?.size;
     return (
       <div key={game.key} style={{ padding: "8px 4px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
@@ -217,9 +228,17 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
     );
   };
 
+  // When sorting, games that are in the right place already would only be in the way
+  const isDone = (game: LutrisLibraryGame) => action === "sort" && planned(game.key)?.state === "there";
+  const done = games.filter(isDone).length;
+
   const summary = () => {
     if (error) return error;
+    if (starting && action === "sort") return "Sorting…";
     if (requests.length > 0 && !plan) return "Checking…";
+    if (action === "sort") {
+      return done > 0 ? `${done} ${done === 1 ? "game is" : "games are"} in the right folder already.` : "";
+    }
     if (ticked.length === 0) return "";
     if (!measured) return "Measuring the size…";
     const space = `${formatSize(needed)} needed, ${formatSize(plan?.free ?? 0)} free on ${drive.label}.`;
@@ -230,14 +249,16 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
     <ModalRoot onCancel={closeModal}>
       <DialogBody>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-          {verb} {single ? games[0].name : "games"} to {drive.label}
+          {action === "sort"
+            ? `Sort games on ${drive.label} into collection folders`
+            : `${verb} ${single ? games[0].name : "games"} to ${drive.label}`}
         </div>
-        {move && (
+        {action === "move" && (
           <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>
             The original is removed once the copy is complete and Lutris uses it.
           </div>
         )}
-        <div style={{ maxHeight: "50vh", overflowY: "auto" }}>{games.map(row)}</div>
+        <div style={{ maxHeight: "50vh", overflowY: "auto" }}>{games.filter((g) => !isDone(g)).map(row)}</div>
         <div style={{ fontSize: 12, minHeight: 18, marginTop: 8, color: error || !fits ? "#e57373" : "#aaa" }}>{summary()}</div>
       </DialogBody>
       <DialogFooter>
@@ -251,3 +272,28 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
     </ModalRoot>
   );
 };
+
+const SortResult = ({ sorted, failed, closeModal }: {
+  sorted: number;
+  failed: { name: string; reason: string }[];
+  closeModal?: () => void;
+}) => (
+  <ModalRoot onCancel={closeModal}>
+    <DialogBody>
+      <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
+        {sorted} {sorted === 1 ? "game" : "games"} sorted
+      </div>
+      {failed.length > 0 && (
+        <div style={{ fontSize: 13, maxHeight: "50vh", overflowY: "auto" }}>
+          These stay where they are:
+          {failed.map((f, i) => (
+            <div key={i} style={{ marginTop: 6 }}>{f.name}: <span style={{ color: "#ffb74d" }}>{f.reason}</span></div>
+          ))}
+        </div>
+      )}
+    </DialogBody>
+    <DialogFooter>
+      <DialogButton onClick={() => closeModal?.()}>Close</DialogButton>
+    </DialogFooter>
+  </ModalRoot>
+);

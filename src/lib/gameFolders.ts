@@ -104,6 +104,12 @@ export function driveOf(path: string, drives: Drive[]): Drive | undefined {
     .sort((a, b) => b.path.length - a.path.length)[0];
 }
 
+/** The Lutris games that are in a drive's folder for games. */
+export function gamesInBase(drive: Drive, games: LutrisLibraryGame[]): LutrisLibraryGame[] {
+  const base = `${withoutVar(joinPath(drive.path, driveFolders(drive).base))}/`;
+  return games.filter((game) => withoutVar(game.folder).startsWith(base));
+}
+
 export function startGameFolders(): () => void {
   (async () => {
     const [enabled, offerMove, drives] = await Promise.all([

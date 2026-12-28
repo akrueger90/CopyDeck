@@ -3400,7 +3400,7 @@ class Plugin:
         return await asyncio.to_thread(read)
 
     async def plan_game_folders(
-        self, drive: str, requests: List[Dict[str, Any]], with_sizes: bool = False
+        self, drive: str, requests: List[Dict[str, Any]], with_sizes: bool = False, sort: bool = False
     ) -> Dict[str, Any]:
         """
         Work out where games would go on a drive, without changing anything.
@@ -3408,17 +3408,35 @@ class Plugin:
           collection folder, "" for none. folder is only set if the user picked one.
         Returns { games: [{ key, name, folder, destination, state, reason, size, needed }], free }.
         needed is the size without what is at the destination already.
+        sort: plan for sort_game_folders, which never replaces or continues anything.
         state: "ready", "resume" (continues an unfinished copy), "exists" (needs
-          overwriting) or "blocked", with a reason for the last two.
+          overwriting), "there" (nothing to do) or "blocked", with a reason for
+          the last three.
         """
         def plan() -> Dict[str, Any]:
             games, keep = Plugin._lutris_library(), Plugin._shared_folders()
             base = Plugin._base_folder(drive)
             planned = [Plugin._plan_game_folder(r, base, games, keep) for r in requests]
             seen: Dict[str, str] = {}
+            folders = [(g, game_folders.find_folder(g, games, keep)["folder"]) for g in games]
             for entry in planned:
                 place = entry["destination"].casefold()
-                if entry["state"] == "blocked" or not place:
+                if entry["state"] in ("blocked", "there"):
+                    continue
+                around = next((g["name"] for g, folder in folders if folder and g["key"] != entry["key"]
+                               and game_folders.is_inside(entry["destination"], folder)), "")
+                if around:
+                    entry.update(state="blocked", reason=f"The destination is inside the folder of {around}.")
+                elif sort and entry["state"] != "ready":
+                    entry.update(state="blocked", reason="The destination folder already exists.")
+                elif sort:
+                    try:
+                        folder_moves.check_removable(entry["folder"])
+                        if folder_moves.is_in_use(entry["folder"]):
+                            raise FolderError("The game is running, or a program is using its folder.")
+                    except FolderError as e:
+                        entry.update(state="blocked", reason=str(e))
+                if entry["state"] == "blocked":
                     continue
                 if place in seen:
                     entry.update(state="blocked", reason=f"{seen[place]} goes to the same folder.")
@@ -3471,7 +3489,7 @@ class Plugin:
         destination = game_folders.destination(base, request.get("collection") or "", folder)
         entry["destination"] = destination
         if os.path.lexists(destination) and os.path.realpath(destination) == os.path.realpath(folder):
-            return {**entry, "reason": "The game is already there."}
+            return {**entry, "state": "there", "reason": "The game is already there."}
         if game_folders.is_inside(destination, folder) or game_folders.is_inside(folder, destination):
             return {**entry, "reason": "The source and the destination are in each other."}
         if game_folders.unfinished_copy(folder, destination):
@@ -3593,6 +3611,92 @@ class Plugin:
                 if progress["status"] == "done":
                     self._emit("lutris_paths_changed", game["appids"])
 
+    async def sort_game_folders(self, drive: str, requests: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """
+        Rename game folders within a drive, for example into collection folders,
+        and point Lutris at them. requests: as for plan_game_folders.
+        Returns { success, error, failed: [{ name, reason }] }. A game that
+        fails stays where it is, and the others go on.
+        """
+        if Plugin._is_copying:
+            return {"success": False, "error": "Wait until CopyDeck has finished copying.", "failed": []}
+
+        def sort() -> List[Dict[str, str]]:
+            failed = []
+            changed: List[str] = []
+            with Plugin._folder_lock:
+                for request, entry in zip(requests, plan["games"]):
+                    if entry["state"] != "ready":
+                        failed.append({"name": entry["name"], "reason": entry["reason"]})
+                        continue
+                    try:
+                        changed += self._sort_game_folder(entry, Plugin._base_folder(drive))
+                    except Exception as e:
+                        decky.logger.warning(f"CopyDeck: could not sort {entry}: {e!r}")
+                        failed.append({"name": entry["name"], "reason": str(e)})
+                    finally:
+                        self._set_moving([])
+            self._emit("lutris_paths_changed", changed)
+            return failed
+
+        plan = await self.plan_game_folders(drive, requests, False, True)
+        return {"success": True, "failed": await asyncio.to_thread(sort)}
+
+    def _sort_game_folder(self, entry: Dict[str, Any], base: str) -> List[str]:
+        """Rename one game folder. Returns the appids of its shortcuts."""
+        folder, destination = entry["folder"], entry["destination"]
+        game = next(g for g in Plugin._lutris_library() if g["key"] == entry["key"])
+        self._set_moving(game["appids"])
+        if folder_moves.is_in_use(folder):
+            raise FolderError("The game is running, or a program is using its folder.")
+        record = {
+            "action": "sort", "name": game["name"], "game": game, "base": base,
+            "folder": folder, "destination": destination, "mount": folder_moves.mount_point(folder),
+        }
+        Plugin._journal().add(record)
+        try:
+            folder_moves.rename_folder(folder, destination)
+            try:
+                folder_moves.retarget_links(destination, folder, destination)
+                Plugin._point_lutris_at_folder(game, folder, destination)
+            except Exception:
+                folder_moves.rename_folder(destination, folder)
+                folder_moves.retarget_links(folder, destination, folder)
+                raise
+        except Exception:
+            folder_moves.remove_empty_parents(destination, base)
+            if os.path.isdir(folder):
+                Plugin._journal().remove(record)
+            raise
+        Plugin._finish_sorting(record)
+        return game["appids"]
+
+    @staticmethod
+    def _finish_sorting(record: Dict[str, Any]) -> None:
+        Plugin._forget_old_targets(record["game"], record["folder"])
+        folder_moves.remove_empty_parents(record["folder"], record["base"])
+        Plugin._journal().remove(record)
+
+    @staticmethod
+    def _finish_interrupted_sorting(record: Dict[str, Any]) -> None:
+        folder, destination, game = record["folder"], record["destination"], record["game"]
+        if not os.path.ismount(record["mount"]):
+            return  # the drive isn't connected
+        values = lutris_config.game_values(lutris_config.read_config(game["yml_path"]))
+        uses_old, uses_new = (folder_moves.points_into(values, f) for f in (folder, destination))
+        if uses_new and os.path.isdir(folder) and not os.path.lexists(destination):
+            folder_moves.rename_folder(folder, destination)
+        if (uses_old or uses_new) and os.path.isdir(destination) and not os.path.lexists(folder):
+            folder_moves.retarget_links(destination, folder, destination)
+            if uses_old:
+                Plugin._point_lutris_at_folder(game, folder, destination)
+            Plugin._finish_sorting(record)
+            decky.logger.info(f"CopyDeck: finished the interrupted sorting {folder} -> {destination}")
+        else:
+            if uses_old and os.path.isdir(folder):
+                folder_moves.retarget_links(folder, destination, folder)
+            Plugin._journal().remove(record)
+
     def _set_moving(self, appids: List[str]) -> None:
         if appids != Plugin._moving:
             Plugin._moving = appids
@@ -3617,11 +3721,13 @@ class Plugin:
             return False
 
     def _finish_interrupted_moves(self) -> None:
-        """Sort out moves that were interrupted after they began to change things."""
+        """Complete what was interrupted after it began to change things."""
         with Plugin._folder_lock:
             for record in Plugin._journal().entries():
                 try:
-                    if self._finish_interrupted_move(record):
+                    if record["action"] == "sort":
+                        Plugin._finish_interrupted_sorting(record)
+                    elif self._finish_interrupted_move(record):
                         Plugin._journal().remove(record)
                 except Exception as e:
                     decky.logger.warning(f"CopyDeck: could not sort out the move of {record}: {e!r}")

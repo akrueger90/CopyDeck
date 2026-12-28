@@ -844,7 +844,7 @@ export interface PlannedGameFolder {
   name: string;
   folder: string;
   destination: string;
-  state: "ready" | "resume" | "exists" | "blocked";
+  state: "ready" | "resume" | "exists" | "there" | "blocked";
   reason: string;
   size: number;
   /** size without what is at the destination already */
@@ -867,9 +867,21 @@ export async function getCollectionFolders(drive: string): Promise<string[]> {
 export async function planGameFolders(
   drive: string,
   requests: GameFolderRequest[],
-  withSizes: boolean,
+  options: { withSizes?: boolean; sort?: boolean } = {},
 ): Promise<GameFolderPlan> {
-  return call<[string, GameFolderRequest[], boolean], GameFolderPlan>("plan_game_folders", drive, requests, withSizes);
+  return call<[string, GameFolderRequest[], boolean, boolean], GameFolderPlan>(
+    "plan_game_folders", drive, requests, options.withSizes ?? false, options.sort ?? false
+  );
+}
+
+/** Rename game folders within a drive. Games that fail stay where they are. */
+export async function sortGameFolders(
+  drive: string,
+  requests: GameFolderRequest[],
+): Promise<CopyResult & { failed: { name: string; reason: string }[] }> {
+  return call<[string, GameFolderRequest[]], CopyResult & { failed: { name: string; reason: string }[] }>(
+    "sort_game_folders", drive, requests
+  );
 }
 
 /** move: remove each original once Lutris uses the copy */

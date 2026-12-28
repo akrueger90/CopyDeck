@@ -7,15 +7,8 @@ import game_folders
 import lutris_config
 import main
 import pytest
-from conftest import tree, transfer, write
+from conftest import Crash, crash, crash_after, transfer, tree, write
 from game_folders import INFO_FILE, FolderCopy
-
-
-@pytest.fixture
-def quest(lutris, add_game):
-    key, folder, yml = add_game()
-    lutris.add_to_steam(int(key.split(":")[1]))
-    return key, folder, yml
 
 
 def history():
@@ -47,21 +40,6 @@ def test_overwriting_move(plugin, quest, drive):
     write(drive / "Quest" / "old file")
     assert transfer(plugin, drive, key, move=True, overwrite=True)["status"] == "done"
     assert tree(drive / "Quest") == before
-
-
-class Crash(BaseException):
-    """The device losing its power: nothing gets to react to it."""
-
-
-def crash(*_, **__):
-    raise Crash
-
-
-def crash_after(function):
-    def wrapped(*args, **kwargs):
-        function(*args, **kwargs)
-        raise Crash
-    return wrapped
 
 
 def crash_during_removal(folder):

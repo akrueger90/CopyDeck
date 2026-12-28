@@ -171,3 +171,25 @@ def transfer(plugin, drive, key, collection="", move=False, **request):
 
 def tree(folder):
     return {p: (e.kind, e.size) for p, e in game_folders.scan(str(folder)).items()}
+
+
+@pytest.fixture
+def quest(lutris, add_game):
+    key, folder, yml = add_game()
+    lutris.add_to_steam(int(key.split(":")[1]))
+    return key, folder, yml
+
+
+class Crash(BaseException):
+    """The device losing its power: nothing gets to react to it."""
+
+
+def crash(*_, **__):
+    raise Crash
+
+
+def crash_after(function):
+    def wrapped(*args, **kwargs):
+        function(*args, **kwargs)
+        raise Crash
+    return wrapped

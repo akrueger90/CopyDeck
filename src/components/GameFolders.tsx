@@ -18,6 +18,7 @@ import {
   driveFolders,
   driveOf,
   folderName,
+  gamesInBase,
   gameFolderSettings,
   getConnectedDrives,
   isKnownLutrisGame,
@@ -51,7 +52,7 @@ export async function offerGameFolderCopy(appid: number, move = false): Promise<
   showContextMenu(
     <Menu label={`${move ? "Move" : "Copy"} ${game.name} to`} cancelText="Back">
       {targets.map((drive) => (
-        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game], move })}>
+        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game], action: move ? "move" : "copy" })}>
           {drive.label}
           <span style={{ color: "#888", marginLeft: 16 }}>{formatStorageGb(drive.free_gb)} free</span>
         </MenuItem>
@@ -99,10 +100,24 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
     });
   };
 
-  const save = () => {
+  const save = async () => {
     const folders = { ...value, base: cleanBase(value.base) };
-    changeGameFolderSettings({ drives: { ...gameFolderSettings().drives, [drive.path]: folders } });
     closeModal?.();
+    await changeGameFolderSettings({ drives: { ...gameFolderSettings().drives, [drive.path]: folders } });
+  };
+
+  const sort = async () => {
+    try {
+      await save();
+      const games = gamesInBase(drive, await getLutrisLibrary());
+      if (games.length > 0) {
+        showGameFolderDialog({ drive, games, action: "sort" });
+      } else {
+        toaster.toast({ title: "CopyDeck", body: `There are no Lutris games in this folder on ${drive.label}.` });
+      }
+    } catch (e) {
+      toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` });
+    }
   };
 
   return (
@@ -129,6 +144,9 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
       <div style={{ fontSize: 13, wordBreak: "break-all" }}>
         {example ? example.name : "A game"} goes to <span style={{ color: "#80cbc4" }}>{target}</span>
       </div>
+      {value.collections && (
+        <DialogButton style={{ marginTop: 12 }} onClick={sort}>Save and sort existing games…</DialogButton>
+      )}
     </ConfirmModal>
   );
 };

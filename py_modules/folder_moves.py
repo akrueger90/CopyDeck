@@ -1,12 +1,14 @@
 """What moving a game folder needs on top of copying it: knowing whether the
 game runs, and a record of the move, so that an interruption can be sorted out
 at the next start."""
+import errno
 import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List
 
-from game_folders import FolderError, is_inside, spellings
+from game_folders import FolderError, is_inside, scan, spellings
+from lutris_config import moved_path
 
 PREFIX_VARIABLES = (b"WINEPREFIX=", b"STEAM_COMPAT_DATA_PATH=")
 
@@ -55,6 +57,46 @@ def mount_point(path: str) -> str:
     while not os.path.ismount(path):
         path = os.path.dirname(path)
     return path
+
+
+def retarget_links(folder: str, old: str, new: str) -> None:
+    """Change the links in folder that lead into old so that they lead into new."""
+    names = spellings(old)
+    for path, entry in scan(folder).items():
+        target = next((t for t in (moved_path(entry.target, name, new) for name in names) if t), None)
+        if entry.kind == "link" and target:
+            link = os.path.join(folder, path)
+            os.symlink(target, link + ".copydeck")
+            os.replace(link + ".copydeck", link)
+
+
+def rename_folder(old: str, new: str) -> None:
+    """Rename a game folder on the same drive. Never replaces anything."""
+    if os.path.lexists(new):
+        raise FolderError("The destination folder already exists.")
+    os.makedirs(os.path.dirname(new), exist_ok=True)
+    try:
+        os.rename(old, new)
+    except OSError as e:
+        if e.errno == errno.EXDEV:
+            raise FolderError("The collection folder is on another drive.") from e
+        raise
+    for parent in {os.path.dirname(old), os.path.dirname(new)}:
+        try:
+            sync_folder(parent)
+        except OSError:
+            pass  # not every drive can; the journal covers that case too
+
+
+def remove_empty_parents(folder: str, base: str) -> None:
+    """Remove the folders that held folder if they are empty now, up to base."""
+    parent = os.path.dirname(folder)
+    while parent != base and is_inside(parent, base):
+        try:
+            os.rmdir(parent)
+        except OSError:
+            return
+        parent = os.path.dirname(parent)
 
 
 class Journal:
