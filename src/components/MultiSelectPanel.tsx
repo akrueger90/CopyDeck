@@ -37,6 +37,7 @@ import {
 } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
+import { GameFolderSettings, NotForLutrisGames } from "./GameFolders";
 import { UnavailableGameSettings } from "./UnavailableGame";
 import { BatchProgressPanel } from "./BatchProgressPanel";
 
@@ -862,6 +863,7 @@ export function MultiSelectPanel() {
               </Focusable>
             </Field>
           </PanelSectionRow>
+          {lutrisSupport && <NotForLutrisGames />}
           {!gameDestCollapsed && <>
           <PanelSectionRow>
             <Field
@@ -1051,6 +1053,7 @@ export function MultiSelectPanel() {
               </Focusable>
             </Field>
           </PanelSectionRow>
+          {lutrisSupport && <NotForLutrisGames />}
           {!prefixDestCollapsed && <>
           <div style={{ marginTop: 4 }} />
           <PanelSectionRow>
@@ -1313,6 +1316,7 @@ export function MultiSelectPanel() {
             </Focusable>
           </PanelSectionRow>
           </>}
+          {lutrisSupport && <GameFolderSettings />}
           <UnavailableGameSettings />
         </>}
       </PanelSection>

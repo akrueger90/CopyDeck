@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -3540,7 +3541,8 @@ class Plugin:
             progress.update(status="copying", stage="Updating Lutris...", done=False)
             Plugin._point_lutris_at_folder(game, job["folder"], job["destination"])
             copy.finish()
-            self._remember_old_target(game, job["folder"])
+            Plugin._remember_old_target(game, job["folder"])
+            self._emit("lutris_paths_changed", game["appids"])
             progress.update(status="done", stage="Done", done=True)
             decky.logger.info(f"CopyDeck game folder: {job['folder']} -> {job['destination']} OK")
         except game_folders.Cancelled:
@@ -3554,7 +3556,8 @@ class Plugin:
         if self._loop:
             asyncio.run_coroutine_threadsafe(decky.emit(event, *args), self._loop)
 
-    def _remember_old_target(self, game: Dict[str, Any], old: str) -> None:
+    @staticmethod
+    def _remember_old_target(game: Dict[str, Any], old: str) -> None:
         """Add the paths a game had before to its target history (see TargetSnapshot
         in backendApi.ts), so that the user can switch back to them."""
         snapshot = {
@@ -3572,7 +3575,6 @@ class Plugin:
                 history = []
             history = [h for h in history if not isinstance(h, dict) or h.get("exe") != game["exe"]]
             settings.setSetting(key, json.dumps([snapshot, *history][:TARGET_HISTORY_MAX]))
-            self._emit("target_history_changed", appid)
 
     @staticmethod
     def _check_game_folder_job(job: Dict[str, Any]) -> Dict[str, Any]:
@@ -3607,6 +3609,11 @@ class Plugin:
         except (FolderError, LutrisConfigError):
             lutris_config.write_config(game["yml_path"], before)
             raise
+        # Only used by Lutris to remove a game's files, so not worth failing for
+        try:
+            lutris_config.move_directory(Path(game["pga_db"]), game["id"], game_folders.spellings(old), new)
+        except sqlite3.Error as e:
+            decky.logger.warning(f"CopyDeck: could not update the folder of {game['name']} in Lutris: {e}")
 
     async def get_setting(self, key: str, default_val: str) -> str:
         """Get a persisted plugin setting (Decky SettingsManager)."""

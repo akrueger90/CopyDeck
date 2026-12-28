@@ -1,0 +1,105 @@
+import { addEventListener, removeEventListener } from "@decky/api";
+import { useEffect, useState } from "react";
+import {
+  getAllDrives,
+  getSetting,
+  reloadTargetHistory,
+  setSetting,
+  type Drive,
+  type LutrisLibraryGame,
+} from "../utils/backendApi";
+import { getCollectionNames } from "./collections";
+import { refreshUnavailable } from "./unavailableGames";
+
+// Copying whole folders of Lutris games: the settings, and what follows from them.
+
+const ENABLED_SETTING = "whole_lutris_folders";
+const DRIVES_SETTING = "lutris_drives"; // also read by the backend
+
+export interface DriveFolders {
+  /** Folder on the drive that holds the games, "" for the drive itself */
+  base: string;
+  /** Whether games go into folders named after their Steam collection */
+  collections: boolean;
+}
+
+export interface GameFolderSettings {
+  enabled: boolean;
+  drives: Record<string, DriveFolders>;
+}
+
+let settings: GameFolderSettings = { enabled: false, drives: {} };
+const listeners = new Set<() => void>();
+
+export const gameFolderSettings = (): GameFolderSettings => settings;
+
+export async function changeGameFolderSettings(change: Partial<GameFolderSettings>): Promise<void> {
+  settings = { ...settings, ...change };
+  listeners.forEach((listener) => listener());
+  await Promise.all([
+    setSetting(ENABLED_SETTING, String(settings.enabled)),
+    setSetting(DRIVES_SETTING, JSON.stringify(settings.drives)),
+  ]);
+}
+
+export function useGameFolderSettings(): GameFolderSettings {
+  const [value, setValue] = useState(settings);
+  useEffect(() => {
+    const update = () => setValue(settings);
+    update();
+    listeners.add(update);
+    return () => void listeners.delete(update);
+  }, []);
+  return value;
+}
+
+/** The settings of a drive. The defaults are the same as in the backend's _base_folder. */
+export const driveFolders = (drive: Drive): DriveFolders =>
+  settings.drives[drive.path] ?? { base: drive.is_internal ? "Games" : "", collections: false };
+
+export const joinPath = (...parts: string[]): string => parts.filter(Boolean).join("/");
+
+export const folderName = (path: string): string => path.replace(/\/+$/, "").split("/").pop() ?? "";
+
+/** The name of the collection folder a game goes to ("" for none), or null if the user has to choose. */
+export function collectionFolder(drive: Drive, game: LutrisLibraryGame): string | null {
+  if (!driveFolders(drive).collections) return "";
+  const names = getCollectionNames(game.appids);
+  return names?.length === 1 ? names[0] : null;
+}
+
+/** All connected drives. The backend's get_drives only knows the ones with a Steam library. */
+export async function getConnectedDrives(): Promise<Drive[]> {
+  return (await getAllDrives()).filter((drive) => drive.path);
+}
+
+/** On some systems /home is a link to /var/home, and paths can hold either. */
+const withoutVar = (path: string): string => path.replace(/^\/var\/home\//, "/home/");
+
+/** The drive that a path is on. */
+export function driveOf(path: string, drives: Drive[]): Drive | undefined {
+  return drives
+    .filter((drive) => `${withoutVar(path)}/`.startsWith(`${withoutVar(drive.path)}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+}
+
+export function startGameFolders(): () => void {
+  (async () => {
+    const [enabled, drives] = await Promise.all([
+      getSetting(ENABLED_SETTING, "false"),
+      getSetting(DRIVES_SETTING, "{}"),
+    ]);
+    settings = { enabled: enabled === "true", drives: JSON.parse(drives) };
+    listeners.forEach((listener) => listener());
+  })().catch((e) => console.error("CopyDeck: could not load the settings for whole game folders", e));
+
+  const pathsChanged = (appids: string[]) => {
+    appids.forEach((appid) => reloadTargetHistory(appid).catch(() => {}));
+    refreshUnavailable();
+  };
+  addEventListener("lutris_paths_changed", pathsChanged);
+  return () => {
+    removeEventListener("lutris_paths_changed", pathsChanged);
+    listeners.clear();
+  };
+}

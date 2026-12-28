@@ -5,13 +5,10 @@ import {
   DialogBody,
   DialogButton,
   DialogFooter,
-  Field,
   findInReactTree,
   Focusable,
   ModalRoot,
-  PanelSectionRow,
   showModal,
-  Toggle,
 } from "@decky/ui";
 import { routerHook } from "@decky/api";
 import { useEffect } from "react";
@@ -23,6 +20,7 @@ import {
   useIsUnavailable,
   useUnavailableSettings,
 } from "../lib/unavailableGames";
+import { SettingToggle } from "./SettingToggle";
 
 const GAME_PAGE_ROUTE = "/library/app/:appid";
 const NOTICE_KEY = "copydeck-unavailable";
@@ -118,19 +116,6 @@ export function patchGamePage(): () => void {
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────────
-
-const SettingToggle = (props: { label: string; description: string; value: boolean; onChange: (v: boolean) => void }) => (
-  <PanelSectionRow>
-    <Field
-      label={<span style={{ fontSize: 13 }}>{props.label}</span>}
-      description={<span style={{ fontSize: 11, color: "#888" }}>{props.description}</span>}
-    >
-      <Focusable>
-        <Toggle value={props.value} onChange={props.onChange} />
-      </Focusable>
-    </Field>
-  </PanelSectionRow>
-);
 
 export const UnavailableGameSettings = () => {
   const { check, markCovers } = useUnavailableSettings();

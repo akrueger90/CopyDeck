@@ -3,6 +3,7 @@ import json
 import os
 
 import game_folders
+import lutris_config
 import main
 import pytest
 from conftest import write
@@ -163,6 +164,14 @@ def test_copy(plugin, lutris, add_game, drive):
         "exe": f"{new}/Quest/game.exe", "prefix": f"{new}/_prefix",
         "args": f'-data "{new}/data"', "working_dir": f"{new}/Quest",
     }
+
+
+def test_install_folder_in_lutris_follows(plugin, lutris, home, drive):
+    folder = home / "Games" / "Quest"
+    game, _ = lutris.add("Quest", write(folder / "game.exe"), folder / "_prefix", directory=folder)
+    (folder / "_prefix").mkdir()
+    transfer(plugin, drive, f"native:{game}")
+    assert lutris_config.read_games(lutris.pga_db)[0]["directory"] == str(drive / "Quest")
 
 
 def test_copy_can_be_switched_back(plugin, lutris, add_game, drive):

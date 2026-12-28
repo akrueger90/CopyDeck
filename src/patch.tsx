@@ -110,6 +110,7 @@ try {
 } catch {}
 // Also fire immediately in case the user is already logged in when the plugin loads
 _loadShortcutDirs();
+import { offerGameFolderCopy } from "./components/GameFolders";
 import { showDriveSubmenu, showNonSteamDriveSubmenu, showNonSteamUninstallMenu, showLutrisUninstallMenu } from "./components/DriveSubmenu";
 
 // ── Cached settings ───────────────────────────────────────────────────────────
@@ -242,6 +243,12 @@ const spliceCopyToItem = (children: any[], appid: number, short = false) => {
       key={COPYDECK_MENU_KEY}
       onSelected={async () => {
         if (isNonSteamGame(appid)) {
+          try {
+            if (await offerGameFolderCopy(appid)) return;
+          } catch (e) {
+            toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` });
+            return;
+          }
           // Re-read from VDF (correct account only) to pick up any changes.
           // VDF is flushed synchronously by Steam so fresh read always has the latest state.
           try {

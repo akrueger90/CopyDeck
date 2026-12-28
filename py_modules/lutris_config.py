@@ -45,6 +45,22 @@ def read_games(pga_db: Path) -> List[Dict[str, Any]]:
         con.close()
 
 
+def move_directory(pga_db: Path, game_id: int, old_dirs: List[str], new_dir: str) -> None:
+    """Update the install folder in Lutris' games table, if it was inside of the old one."""
+    con = sqlite3.connect(pga_db, timeout=5)
+    try:
+        with con:
+            row = con.execute("SELECT directory FROM games WHERE id = ?", (game_id,)).fetchone()
+            directory = row[0] if row else None
+            for old in old_dirs:
+                moved = moved_path(directory or "", old, new_dir)
+                if moved:
+                    con.execute("UPDATE games SET directory = ? WHERE id = ?", (moved, game_id))
+                    break
+    finally:
+        con.close()
+
+
 def find_config(games_dir: Path, game: Dict[str, Any]) -> str:
     """Path of a game's config file, or "" if it isn't certain which one it is."""
     configpath = game.get("configpath")
