@@ -3,7 +3,6 @@
 The game folder is the folder that contains the game's Wine prefix. It is
 always copied completely and unchanged.
 """
-import ctypes
 import json
 import os
 import re
@@ -12,6 +11,11 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
+
+try:
+    import ctypes
+except ImportError:  # the Python that Decky comes with may lack parts
+    ctypes = None
 
 PARTIAL_SUFFIX = ".copydeck-partial"
 INFO_FILE = ".copydeck-partial.json"
@@ -206,6 +210,9 @@ def delete_tree(folder: str) -> None:
 
 def _sync(folder: str) -> None:
     """Wait until everything has reached the drive that folder is on."""
+    if ctypes is None:
+        os.sync()
+        return
     fd = os.open(folder, os.O_RDONLY)
     try:
         if ctypes.CDLL(None, use_errno=True).syncfs(fd) != 0:
