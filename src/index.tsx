@@ -6,6 +6,9 @@ import { MultiSelectPanel } from "./components/MultiSelectPanel";
 import { startJobNotifier, stopJobNotifier } from "./lib/jobNotifier";
 import { FileBrowserPage } from "./components/FileBrowserPage";
 import { COPYDECK_BROWSER_ROUTE } from "./constants";
+import { blockUnavailableLaunches, patchGamePage } from "./components/UnavailableGame";
+import { startCoverMarks } from "./lib/coverMarks";
+import { startUnavailableGames } from "./lib/unavailableGames";
 import { getTargetHistory, type TargetSnapshot } from "./utils/backendApi";
 
 async function preWarmHistoryCache() {
@@ -26,6 +29,20 @@ async function preWarmHistoryCache() {
   } catch {}
 }
 
+// These hook into Steam in different ways. Each starts on its own, so that one
+// that no longer fits a new Steam version doesn't take the others with it.
+function startUnavailableFeatures(): () => void {
+  const stops = [startUnavailableGames, blockUnavailableLaunches, patchGamePage, startCoverMarks].map((start) => {
+    try {
+      return start();
+    } catch (e) {
+      console.error("CopyDeck: a part of the check for unavailable games failed to start", e);
+      return () => {};
+    }
+  });
+  return () => stops.forEach((stop) => stop());
+}
+
 export default definePlugin(() => {
   startJobNotifier();
   preWarmHistoryCache();
@@ -34,6 +51,7 @@ export default definePlugin(() => {
   const menuPatches = LibraryContextMenu
     ? contextMenuPatch(LibraryContextMenu)
     : null;
+  const stopUnavailableFeatures = startUnavailableFeatures();
 
   return {
     title: <div className={staticClasses.Title}>CopyDeck</div>,
@@ -41,6 +59,7 @@ export default definePlugin(() => {
     icon: <FaCopy />,
     onDismount() {
       stopJobNotifier();
+      stopUnavailableFeatures();
       menuPatches?.unpatch?.();
       routerHook.removeRoute(COPYDECK_BROWSER_ROUTE);
       _loginUnregisterer?.unregister();

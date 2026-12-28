@@ -1,6 +1,7 @@
 """Runs CopyDeck's backend without Decky, on made-up games in a temporary home folder."""
 import logging
 import sqlite3
+import struct
 import sys
 import types
 from pathlib import Path
@@ -66,6 +67,18 @@ class Lutris:
                 (name, slug, "wine", str(directory), installed, configpath),
             ).lastrowid
         return game_id, yml
+
+    def add_to_steam(self, *game_ids, options="lutris:rungameid/{}", exe='"lutris"'):
+        """Put games in the Steam library. The appid is 3000000000 plus the Lutris id."""
+        entries = b""
+        for i, game_id in enumerate(game_ids):
+            entries += b"\0%d\0\x02appid\0%s" % (i, struct.pack("<I", 3000000000 + game_id))
+            for key, value in (("AppName", "Game"), ("Exe", exe), ("LaunchOptions", options.format(game_id))):
+                entries += b"\x01%s\0%s\0" % (key.encode(), value.encode())
+            entries += b"\0tags\0\x08\x08"
+        path = self.data_dir.parent / "Steam" / "userdata" / "1" / "config" / "shortcuts.vdf"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"\0shortcuts\0" + entries + b"\x08\x08")
 
     @staticmethod
     def values(yml):

@@ -104,3 +104,41 @@ def moved_path(path: str, old_dir: str, new_dir: str) -> Optional[str]:
     if not old_dir or not (path == old_dir or path.startswith(old_dir + "/")):
         return None
     return new_dir.rstrip("/") + path[len(old_dir):]
+
+
+def is_unavailable(game: Dict[str, Any]) -> bool:
+    """Whether a game can't start because its .exe or its prefix can't be reached.
+
+    False whenever that isn't certain, because the answer is used to block
+    launches. `game` needs exe and prefix as set in the config.
+    """
+    paths = [os.path.expanduser(p) for p in (game["exe"], game["prefix"]) if p]
+    # Lutris resolves relative paths in ways that depend on its version
+    if not game["exe"] or not all(os.path.isabs(p) for p in paths):
+        return False
+    return any(_is_missing(p) for p in paths)
+
+
+def _is_missing(path: str) -> bool:
+    try:
+        os.stat(path)
+        return False
+    except PermissionError:
+        return False
+    except OSError:
+        pass
+    # Like Lutris, accept a path that differs only in upper and lower case
+    current = "/"
+    for part in Path(path).parts[1:]:
+        try:
+            names = os.listdir(current)
+        except PermissionError:
+            return False
+        except OSError:
+            return True
+        if part not in names:
+            part = next((n for n in names if n.lower() == part.lower()), "")
+            if not part:
+                return True
+        current = os.path.join(current, part)
+    return False

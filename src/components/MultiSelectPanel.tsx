@@ -37,6 +37,7 @@ import {
 } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
+import { UnavailableGameSettings } from "./UnavailableGame";
 import { BatchProgressPanel } from "./BatchProgressPanel";
 
 export interface BatchJob {
@@ -1312,6 +1313,7 @@ export function MultiSelectPanel() {
             </Focusable>
           </PanelSectionRow>
           </>}
+          <UnavailableGameSettings />
         </>}
       </PanelSection>
 

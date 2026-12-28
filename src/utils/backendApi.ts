@@ -801,3 +801,8 @@ export async function uninstallLutris(
     "uninstall_lutris", gameDir, prefixDir
   );
 }
+
+/** Steam appids of the Lutris games that can't start because their files can't be reached. */
+export async function getUnavailableGames(): Promise<string[]> {
+  return call<[], string[]>("get_unavailable_games");
+}

@@ -9,7 +9,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import decky
+import drive_watch
 import lutris_config
+import steam_shortcuts
 from lutris_config import LutrisConfigError
 from settings import SettingsManager  # type: ignore
 
@@ -2876,6 +2878,40 @@ class Plugin:
             results += [Plugin._lutris_game_record(g, loc) for g in games if g.get("installed")]
         return results
 
+    @staticmethod
+    def _lutris_shortcuts() -> Dict[str, Dict[str, Any]]:
+        """The Lutris games that are in the Steam library, by Steam appid."""
+        games: Dict[tuple, Dict[str, Any]] = {}
+        kinds = set()
+        for loc in Plugin._lutris_locations():
+            if not loc["pga_db"].exists():
+                continue
+            kinds.add(loc["kind"])
+            for game in lutris_config.read_games(loc["pga_db"]):
+                games[(loc["kind"], str(game["id"]))] = {**game, "location": loc}
+                games.setdefault((loc["kind"], f"slug:{game.get('slug')}"), {**game, "location": loc})
+        result = {}
+        for shortcut in steam_shortcuts.read_all(Path.home()):
+            exe, options = shortcut["exe"], shortcut["launch_options"]
+            lutris_id = Plugin._detect_lutris_id(exe, shortcut["start_dir"], options)
+            kind = "flatpak" if "net.lutris.Lutris" in f"{exe} {options}" else "native"
+            if kind not in kinds and len(kinds) == 1:
+                kind = next(iter(kinds))
+            game = games.get((kind, lutris_id))
+            if game:
+                result[str(shortcut["appid"])] = Plugin._lutris_game_record(game, game["location"])
+        return result
+
+    async def get_unavailable_games(self) -> List[str]:
+        """Steam appids of the Lutris games whose files can't be reached right now."""
+        def check() -> List[str]:
+            return [
+                appid for appid, game in Plugin._lutris_shortcuts().items()
+                if lutris_config.is_unavailable({"exe": game["exe"], "prefix": game["prefix_path"]})
+            ]
+        # Reading from a sleeping hard drive can take seconds
+        return await asyncio.to_thread(check)
+
     async def update_lutris_paths(
         self,
         pga_db: str,
@@ -4079,6 +4115,13 @@ class Plugin:
     async def _main(self):
         decky.logger.info("CopyDeck loaded")
         asyncio.ensure_future(self._watch_drives())
+        loop = asyncio.get_running_loop()
+        self._stop_watching = threading.Event()
+
+        def mounts_changed() -> None:
+            asyncio.run_coroutine_threadsafe(decky.emit("mounts_changed"), loop)
+
+        threading.Thread(target=drive_watch.watch, args=(mounts_changed, self._stop_watching), daemon=True).start()
 
     async def _watch_drives(self) -> None:
         """Watch for drive plug/unplug/mount/unmount via dbus-monitor.
@@ -4142,7 +4185,8 @@ class Plugin:
             decky.logger.warning(f"CopyDeck: drive watcher failed: {e}")
 
     async def _unload(self):
-        pass
+        self._stop_watching.set()
+
     async def _uninstall(self) -> None:
         decky.logger.info("CopyDeck uninstalled")
 
