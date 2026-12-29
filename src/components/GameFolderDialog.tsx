@@ -22,6 +22,7 @@ import {
   queueGameFolders,
   sortGameFolders,
   type Drive,
+  type GameFolderAction,
   type GameFolderPlan,
   type LutrisLibraryGame,
   type PlannedGameFolder,
@@ -42,7 +43,7 @@ interface DialogOptions {
   drive: Drive;
   games: LutrisLibraryGame[];
   choices?: Choices;
-  action: "copy" | "move" | "sort";
+  action: GameFolderAction;
 }
 
 const formatSize = (bytes: number): string =>
@@ -176,7 +177,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
         showModal(<SortResult sorted={chosen.length - result.failed.length} failed={result.failed} />, window);
         return;
       }
-      const result = await queueGameFolders(drive.path, chosen, action === "move");
+      const result = await queueGameFolders(drive.path, chosen, action);
       if (!result.success) throw new Error(result.error);
       closeModal?.();
       toaster.toast({ title: "Queued", body: ticked.length === 1 ? ticked[0].name : `${ticked.length} games` });

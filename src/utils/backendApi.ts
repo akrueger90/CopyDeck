@@ -45,8 +45,8 @@ export interface JobProgress extends CopyProgress {
   pause_reason?: string | null;
   already_existed?: boolean;
   op?: string;
-  /** Whether a game folder is moved instead of copied */
-  move?: boolean;
+  /** Of jobs for whole game folders */
+  action?: GameFolderAction;
   /** Something the user should know although the job is done */
   warning?: string;
   src?: string;
@@ -830,6 +830,9 @@ export interface LutrisLibraryGame {
   problem: string;
 }
 
+/** Moving removes the original once Lutris uses the copy. Sorting renames the folder on its drive. */
+export type GameFolderAction = "copy" | "move" | "sort";
+
 export interface GameFolderRequest {
   key: string;
   /** Name of the collection folder, "" for none */
@@ -886,13 +889,12 @@ export async function sortGameFolders(
   );
 }
 
-/** move: remove each original once Lutris uses the copy */
 export async function queueGameFolders(
   drive: string,
   requests: GameFolderRequest[],
-  move: boolean,
+  action: GameFolderAction,
 ): Promise<CopyResult> {
-  return call<[string, GameFolderRequest[], boolean], CopyResult>("queue_game_folders", drive, requests, move);
+  return call<[string, GameFolderRequest[], GameFolderAction], CopyResult>("queue_game_folders", drive, requests, action);
 }
 
 /** Steam appids of the shortcuts whose game is being moved right now. */

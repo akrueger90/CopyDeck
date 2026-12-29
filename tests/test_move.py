@@ -30,7 +30,7 @@ def test_move(plugin, lutris, quest, drive, home):
     assert lutris.values(yml)["exe"] == f"{new}/Quest/game.exe"
     assert not (new / INFO_FILE).exists()
     assert history() == [[{"exe": "/elsewhere/game.exe"}]]
-    assert plugin._journal().entries() == []
+    assert plugin._folders.journal().entries() == []
     # And back again
     assert transfer(plugin, home, key, move=True)["status"] == "done"
     assert tree(folder) == before and not new.exists()
@@ -73,12 +73,12 @@ def test_power_loss(plugin, lutris, quest, drive, monkeypatch, point):
         with pytest.raises(Crash):
             transfer(plugin, drive, key, move=True)
 
-    plugin._finish_interrupted_moves()
+    plugin._folders.finish_interrupted()
     where = drive / "Quest" if moved else folder
     assert tree(where) == before
     assert lutris.values(yml)["exe"] == f"{where}/Quest/game.exe"
     assert folder.exists() != moved
-    assert plugin._journal().entries() == []
+    assert plugin._folders.journal().entries() == []
     assert not (where / INFO_FILE).exists()
     if not moved:
         assert transfer(plugin, drive, key, move=True)["status"] == "done"
@@ -92,11 +92,11 @@ def test_recovery_waits_for_the_drive(plugin, quest, drive, monkeypatch):
         with pytest.raises(Crash):
             transfer(plugin, drive, key, move=True)
     os.rename(drive / "Quest", drive / "gone")
-    plugin._finish_interrupted_moves()
-    assert folder.exists() and len(plugin._journal().entries()) == 1
+    plugin._folders.finish_interrupted()
+    assert folder.exists() and len(plugin._folders.journal().entries()) == 1
     os.rename(drive / "gone", drive / "Quest")
-    plugin._finish_interrupted_moves()
-    assert not folder.exists() and plugin._journal().entries() == []
+    plugin._folders.finish_interrupted()
+    assert not folder.exists() and plugin._folders.journal().entries() == []
 
 
 def test_recovery_keeps_files_the_copy_lacks(plugin, quest, drive, monkeypatch):
@@ -106,7 +106,7 @@ def test_recovery_keeps_files_the_copy_lacks(plugin, quest, drive, monkeypatch):
         with pytest.raises(Crash):
             transfer(plugin, drive, key, move=True)
     write(folder / "_prefix" / "new save")
-    plugin._finish_interrupted_moves()
+    plugin._folders.finish_interrupted()
     assert (folder / "_prefix" / "new save").exists() and (folder / "Quest" / "game.exe").exists()
 
 
@@ -115,7 +115,7 @@ def test_failed_lutris_update_keeps_the_original(plugin, lutris, quest, drive, m
     files, values = tree(folder), lutris.values(yml)
     monkeypatch.setattr(lutris_config, "is_unavailable", lambda _: True)
     assert transfer(plugin, drive, key, move=True)["status"] == "error"
-    assert (tree(folder), lutris.values(yml), plugin._journal().entries()) == (files, values, [])
+    assert (tree(folder), lutris.values(yml), plugin._folders.journal().entries()) == (files, values, [])
 
 
 def test_drive_that_fails_keeps_the_original(plugin, lutris, quest, drive, monkeypatch):
@@ -143,7 +143,7 @@ def test_original_that_cannot_be_removed(plugin, lutris, quest, drive, monkeypat
         result = transfer(plugin, drive, key, move=True)
     assert result["status"] == "done" and str(folder) in result["warning"]
     assert lutris.values(yml)["exe"] == f"{drive}/Quest/Quest/game.exe"
-    plugin._finish_interrupted_moves()
+    plugin._folders.finish_interrupted()
     assert not folder.exists()
 
 
@@ -166,7 +166,7 @@ def test_running_game_is_not_moved(plugin, quest, drive, how):
 
 def test_game_is_blocked_only_while_it_moves(plugin, quest, drive, monkeypatch):
     seen = []
-    monkeypatch.setattr(main.Plugin, "_emit", lambda self, *event: seen.append(event))
+    monkeypatch.setattr(plugin._folders, "_emit", lambda *event: seen.append(event))
     transfer(plugin, drive, quest[0], move=True)
     assert seen == [("lutris_moving", ["3000000001"]), ("lutris_moving", []), ("lutris_paths_changed", ["3000000001"])]
 
@@ -190,7 +190,7 @@ def test_interrupted_move_forgets_the_old_place(plugin, quest, drive, monkeypatc
         m.setattr(lutris_config, "write_config", crash_after(lutris_config.write_config))
         with pytest.raises(Crash):
             transfer(plugin, drive, key, move=True)
-    plugin._finish_interrupted_moves()
+    plugin._folders.finish_interrupted()
     assert not folder.exists() and history() == [[{"exe": "/elsewhere/game.exe"}]]
 
 
@@ -203,7 +203,7 @@ def test_original_stays_while_anything_in_lutris_leads_there(plugin, lutris, que
     data = lutris_config.read_config(str(yml))
     data["game"]["prefix"] = f"{folder}/_prefix"
     lutris_config.write_config(str(yml), data)
-    plugin._finish_interrupted_moves()
+    plugin._folders.finish_interrupted()
     assert (folder / "_prefix").exists()
 
 
@@ -220,7 +220,7 @@ def test_drive_changes_are_passed_on_while_a_game_is_moved(plugin, monkeypatch):
     events, passed_on, recovered = [], threading.Event(), threading.Event()
     monkeypatch.setattr(main.Plugin, "_emit", lambda self, *event: events.append(event))
     monkeypatch.setattr(main.Plugin, "_watch_drives", lambda self: asyncio.sleep(0))
-    monkeypatch.setattr(plugin._journal().__class__, "entries", lambda self: recovered.set() or [])
+    monkeypatch.setattr(plugin._folders.journal().__class__, "entries", lambda self: recovered.set() or [])
 
     def watch(on_change, stop):
         for _ in range(3):
@@ -228,7 +228,7 @@ def test_drive_changes_are_passed_on_while_a_game_is_moved(plugin, monkeypatch):
         passed_on.set()
     monkeypatch.setattr(drive_watch, "watch", watch)
 
-    with main.Plugin._folder_lock:
+    with plugin._folders.lock:
         asyncio.run(plugin._main())
         assert passed_on.wait(5) and len(events) == 3 and not recovered.is_set()
     assert recovered.wait(5)
