@@ -39,7 +39,7 @@ import { useGameFolderSettings } from "../lib/gameFolders";
 import { t } from "../lib/i18n";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
-import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames } from "./GameFolders";
+import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames, SortGamesButton } from "./GameFolders";
 import { UnavailableGameSettings } from "./UnavailableGame";
 import { BatchProgressPanel } from "./BatchProgressPanel";
 
@@ -402,6 +402,7 @@ export function MultiSelectPanel() {
             {t("Select Games")}
           </ButtonItem>
         </PanelSectionRow>
+        {lutrisSupport && <SortGamesButton />}
         <PanelSectionRow>
           <ButtonItem
             layout="below"
