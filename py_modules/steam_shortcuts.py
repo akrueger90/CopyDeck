@@ -5,7 +5,7 @@ from typing import Any, Dict, List
 
 
 def read_all(home: Path) -> List[Dict[str, Any]]:
-    """The shortcuts of every Steam account, as { appid, name, exe, start_dir, launch_options }."""
+    """The shortcuts of every Steam account, as { appid, exe, start_dir, launch_options }."""
     shortcuts, seen = [], set()
     for steam in (home / ".steam" / "steam", home / ".local" / "share" / "Steam"):
         for path in sorted(steam.glob("userdata/*/config/shortcuts.vdf")):
@@ -31,7 +31,6 @@ def parse(data: bytes) -> List[Dict[str, Any]]:
             continue
         result.append({
             "appid": entry["appid"],
-            "name": entry.get("appname", ""),
             "exe": entry.get("exe", "").strip('"'),
             "start_dir": entry.get("startdir", "").strip('"'),
             "launch_options": entry.get("launchoptions", ""),

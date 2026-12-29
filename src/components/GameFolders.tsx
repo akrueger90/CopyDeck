@@ -29,6 +29,7 @@ import {
   type DriveFolders,
 } from "../lib/gameFolders";
 import { getCollectionNames } from "../lib/collections";
+import { cleanFolderName } from "../lib/folderNames";
 import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { browseForFolder, showGameFolderDialog } from "./GameFolderDialog";
@@ -40,7 +41,7 @@ import { SettingToggle } from "./SettingToggle";
  * Offer to copy or move the whole folder of a Lutris game.
  * Returns false if that doesn't apply, so that the usual copy menu is needed.
  */
-export async function offerGameFolderCopy(appid: number, move = false): Promise<boolean> {
+export async function offerGameFolders(appid: number, action: "copy" | "move"): Promise<boolean> {
   if (!gameFolderSettings().enabled || (window as any).__copydeck_lutris_support === false) return false;
   const game = (await getLutrisGames()).find((g) => g.appids.includes(String(appid)));
   if (!game) return false;
@@ -52,9 +53,9 @@ export async function offerGameFolderCopy(appid: number, move = false): Promise<
     return true;
   }
   showContextMenu(
-    <Menu label={`${move ? "Move" : "Copy"} ${game.name} to`} cancelText="Back">
+    <Menu label={`${action === "move" ? "Move" : "Copy"} ${game.name} to`} cancelText="Back">
       {targets.map((drive) => (
-        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game], action: move ? "move" : "copy" })}>
+        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game], action })}>
           {drive.label}
           <span style={{ color: "#888", marginLeft: 16 }}>{formatStorageGb(drive.free_gb)} free</span>
         </MenuItem>
@@ -132,8 +133,9 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
     }).catch(() => {});
   }, []);
 
+  const names = example && getCollectionNames(example.appids);
   const collection = value.collections
-    ? (example && getCollectionNames(example.appids)?.[0]) || "<collection>"
+    ? (names?.[0] ? cleanFolderName(names[0]) : "<collection>")
     : "";
   const target = joinPath(drive.path, cleanBase(value.base), collection, example ? folderName(example.folder) : "<game>");
 
@@ -228,7 +230,7 @@ export const GameFolderSettings = () => {
       })}
       {enabled && (
         <SettingToggle
-          label="Offer Move"
+          label="Show Move"
           description="Adds a Move entry to the menu of Lutris games. It removes the original once the copy is complete and Lutris uses it."
           value={offerMove}
           onChange={(v) => changeGameFolderSettings({ offerMove: v })}
@@ -238,14 +240,14 @@ export const GameFolderSettings = () => {
   );
 };
 
-/** The Offer Move setting again, among the settings for the other menu entries. */
+/** The Show Move setting again, among the settings for the other menu entries. */
 export const MoveMenuToggle = () => {
   const { enabled, offerMove } = useGameFolderSettings();
   if (!enabled) return null;
   return (
     <SettingToggle
       label="Show Move"
-      description="Only for Lutris games. The same as Offer Move under Non-Steam."
+      description="Only for Lutris games. The same as Show Move under Non-Steam."
       value={offerMove}
       onChange={(v) => changeGameFolderSettings({ offerMove: v })}
     />

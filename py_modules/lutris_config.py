@@ -97,16 +97,21 @@ def write_config(yml_path: str, data: Dict[str, Any]) -> None:
             os.fsync(f.fileno())
         os.replace(tmp, yml_path)
         # So that the change is on the drive before any files of the game are removed
-        folder = os.open(os.path.dirname(yml_path), os.O_RDONLY)
-        try:
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        sync_folder(os.path.dirname(yml_path))
     except OSError as e:
         raise LutrisConfigError(f"Can't write the Lutris config: {e}") from e
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+
+
+def sync_folder(folder: Any) -> None:
+    """Make sure that a file replaced in folder stays replaced after a power cut."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def game_values(data: Dict[str, Any]) -> Dict[str, str]:
@@ -166,6 +171,18 @@ def _is_missing(path: str) -> bool:
     return False
 
 
+def relocate_config(data: Dict[str, Any], old_dirs: List[str], new_dir: str) -> Dict[str, Any]:
+    """relocate for a whole config. In its arguments, a space can end a path."""
+    after = relocate(data, old_dirs, new_dir)
+    game = after.get("game")
+    args = game.get("args") if isinstance(game, dict) else None
+    if isinstance(args, str):
+        # Outside of quotes each word is on its own, unlike in "/Games/Quest 2"
+        words = re.split(r"""("(?:\\.|[^"\\])*"|'[^']*'|(?<!\\)\s+)""", args)
+        game["args"] = "".join(_relocate_text(word, old_dirs, new_dir) for word in words)
+    return after
+
+
 def relocate(value: Any, old_dirs: List[str], new_dir: str) -> Any:
     """A copy of a config (or a part of it) in which every path inside one of
     old_dirs points into new_dir, also within longer texts such as arguments."""
@@ -175,9 +192,37 @@ def relocate(value: Any, old_dirs: List[str], new_dir: str) -> Any:
         return [relocate(v, old_dirs, new_dir) for v in value]
     if not isinstance(value, str):
         return value
+    value = _relocate_text(value, old_dirs, new_dir)
+    whole = os.path.expanduser(value)
+    if os.path.isabs(whole):
+        # Written in a way that a comparison of the text would miss, such as
+        # with "..", or leading there through a link
+        for path in (os.path.normpath(whole), os.path.realpath(whole)):
+            for old in old_dirs:
+                moved = moved_path(path, old, new_dir)
+                if moved:
+                    return moved
+    return value
+
+
+def _relocate_text(text: str, old_dirs: List[str], new_dir: str) -> str:
     for old in sorted(old_dirs, key=len, reverse=True):
         # Arguments may hold Windows paths, such as Z:\home\user\Games
         for sep in ("/", "\\"):
-            pattern = r"(?<![\w./\\-])" + re.escape(old.replace("/", sep)) + r"(?=[/\\\"']|\Z)"
-            value = re.sub(pattern, lambda _: new_dir.replace("/", sep), value)
-    return value
+            text = re.sub(_pattern(old, sep), lambda _: new_dir.replace("/", sep), text)
+    return text
+
+
+def _pattern(folder: str, sep: str) -> str:
+    """Matches a folder in a longer text, also with doubled separators or "~"."""
+    between = re.escape(sep) + "+"
+
+    def joined(path: str) -> str:
+        return between.join(re.escape(part) for part in path.strip("/").split("/"))
+
+    start = re.escape(sep) + joined(folder)
+    in_home = moved_path(folder, os.path.expanduser("~"), "~")
+    if in_home and sep == "/":
+        start = f"(?:{start}|{joined(in_home)})"
+    # "\\ " is a space in a longer name
+    return r"(?<![\w./\\~-])" + start + r"(?=/|\\(?!\s)|[\"']|\Z)"

@@ -95,6 +95,7 @@ def home(tmp_path, monkeypatch):
     path = tmp_path / "home" / "user"
     path.mkdir(parents=True)
     monkeypatch.setattr(Path, "home", lambda: path)
+    monkeypatch.setenv("HOME", str(path))
     monkeypatch.setattr(decky, "DECKY_USER_HOME", str(path))
     return path
 
