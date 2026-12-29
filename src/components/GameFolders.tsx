@@ -1,4 +1,5 @@
 import {
+  ButtonItem,
   ConfirmModal,
   DialogButton,
   Field,
@@ -70,6 +71,51 @@ export const canOfferMove = (appid: number): boolean => {
   return enabled && offerMove && (window as any).__copydeck_lutris_support !== false && isKnownLutrisGame(appid);
 };
 
+// ── Sorting existing games ────────────────────────────────────────────────────
+
+async function sortGamesOn(drive: Drive): Promise<void> {
+  try {
+    const games = gamesInBase(drive, await getLutrisGames());
+    if (games.length > 0) {
+      showGameFolderDialog({ drive, games, action: "sort" });
+    } else {
+      toaster.toast({ title: "CopyDeck", body: `There are no Lutris games in this folder on ${drive.label}.` });
+    }
+  } catch (e) {
+    toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` });
+  }
+}
+
+/** In the panel's first section, once a drive has collection folders. */
+export const SortGamesButton = () => {
+  const { enabled, drives } = useGameFolderSettings();
+  if (!enabled || !Object.values(drives).some((folders) => folders.collections)) return null;
+
+  const pickDrive = async () => {
+    const sortable = (await getConnectedDrives().catch(() => [])).filter((drive) => driveFolders(drive).collections);
+    if (sortable.length === 0) {
+      toaster.toast({ title: "CopyDeck", body: "No drive with collection folders is connected." });
+    } else if (sortable.length === 1) {
+      await sortGamesOn(sortable[0]);
+    } else {
+      showContextMenu(
+        <Menu label="Sort games on" cancelText="Back">
+          {sortable.map((drive) => (
+            <MenuItem key={drive.path} onSelected={() => sortGamesOn(drive)}>{drive.label}</MenuItem>
+          ))}
+        </Menu>,
+        window,
+      );
+    }
+  };
+
+  return (
+    <PanelSectionRow>
+      <ButtonItem layout="below" onClick={pickDrive}>Sort Lutris Games</ButtonItem>
+    </PanelSectionRow>
+  );
+};
+
 // ── Settings ──────────────────────────────────────────────────────────────────
 
 const cleanBase = (base: string): string =>
@@ -108,17 +154,8 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
   };
 
   const sort = async () => {
-    try {
-      await save();
-      const games = gamesInBase(drive, await getLutrisGames());
-      if (games.length > 0) {
-        showGameFolderDialog({ drive, games, action: "sort" });
-      } else {
-        toaster.toast({ title: "CopyDeck", body: `There are no Lutris games in this folder on ${drive.label}.` });
-      }
-    } catch (e) {
-      toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` });
-    }
+    await save();
+    await sortGamesOn(drive);
   };
 
   return (
