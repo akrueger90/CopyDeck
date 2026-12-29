@@ -2353,13 +2353,18 @@ class Plugin:
                     "error": "Lutris game detected but could not extract game ID"}
 
         # Ids are only unique within one Lutris install, so look in the right one
-        kind = "flatpak" if "net.lutris.Lutris" in f"{exe} {launch_opts}" else "native"
+        kind = Plugin._lutris_kind(exe, launch_opts)
         game_info = await self.get_lutris_game_info(lutris_id_str, kind)
         return {
             "is_lutris": True,
             "lutris_id": lutris_id_str,
             "game_info": game_info,
         }
+
+    @staticmethod
+    def _lutris_kind(exe: str, launch_options: str) -> str:
+        """Which Lutris install a shortcut starts."""
+        return "flatpak" if "net.lutris.Lutris" in f"{exe} {launch_options}" else "native"
 
     async def uninstall_nonsteam(self, game_dir: str, appid: str = "") -> Dict[str, Any]:
         """Delete a non-Steam game folder and optionally remove its shortcut entry."""
@@ -2893,7 +2898,7 @@ class Plugin:
     @staticmethod
     def _lutris_shortcuts() -> Dict[str, Dict[str, Any]]:
         """The Lutris games that are in the Steam library, by Steam appid."""
-        games: Dict[tuple, Dict[str, Any]] = {}
+        games: Dict[tuple, Optional[Dict[str, Any]]] = {}
         kinds = set()
         for loc in Plugin._lutris_locations():
             if not loc["pga_db"].exists():
@@ -2901,12 +2906,14 @@ class Plugin:
             kinds.add(loc["kind"])
             for game in lutris_config.read_games(loc["pga_db"]):
                 games[(loc["kind"], str(game["id"]))] = {**game, "location": loc}
-                games.setdefault((loc["kind"], f"slug:{game.get('slug')}"), {**game, "location": loc})
+                # Two games can share a slug. Then it isn't certain which one is meant.
+                slug = (loc["kind"], f"slug:{game.get('slug')}")
+                games[slug] = None if slug in games else {**game, "location": loc}
         result = {}
         for shortcut in steam_shortcuts.read_all(Path.home()):
             exe, options = shortcut["exe"], shortcut["launch_options"]
             lutris_id = Plugin._detect_lutris_id(exe, shortcut["start_dir"], options)
-            kind = "flatpak" if "net.lutris.Lutris" in f"{exe} {options}" else "native"
+            kind = Plugin._lutris_kind(exe, options)
             if kind not in kinds and len(kinds) == 1:
                 kind = next(iter(kinds))
             game = games.get((kind, lutris_id))
@@ -2917,6 +2924,8 @@ class Plugin:
     async def get_unavailable_games(self) -> List[str]:
         """Steam appids of the Lutris games whose files can't be reached right now."""
         def check() -> List[str]:
+            if settings.getSetting("lutris_support", "true") == "false":
+                return []
             return [
                 appid for appid, game in Plugin._lutris_shortcuts().items()
                 if lutris_config.is_unavailable({"exe": game["exe"], "prefix": game["prefix_path"]})
