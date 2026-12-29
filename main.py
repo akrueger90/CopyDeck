@@ -2844,11 +2844,13 @@ class Plugin:
         """
         yml_path = lutris_config.find_config(loc["games_dir"], game)
         values = {"exe": "", "prefix": "", "args": "", "working_dir": ""}
+        unreadable = False
         if yml_path:
             try:
                 values = lutris_config.game_values(lutris_config.read_config(yml_path))
             except LutrisConfigError as e:
                 decky.logger.warning(f"CopyDeck lutris config {yml_path}: {e}")
+                unreadable = True
         return {
             "key": f"{loc['kind']}:{game['id']}",
             "id": game["id"],
@@ -2856,6 +2858,7 @@ class Plugin:
             "name": game.get("name"),
             "runner": game.get("runner") or "",
             "directory": game.get("directory") or "",
+            "unreadable": unreadable,
             "install_dir": str(Path(values["exe"]).parent) if values["exe"] else game.get("directory") or "",
             "exe": values["exe"],
             "args": values["args"],
@@ -3488,10 +3491,9 @@ class Plugin:
         if unfinished and (unfinished == destination or not os.path.lexists(destination)):
             return {**entry, "state": "resume"}
         if os.path.lexists(destination):
-            users = [g["name"] for g in games if any(
-                game_folders.is_inside(p, destination) for p in game_folders.game_paths(g))]
-            if users:
-                return {**entry, "reason": f"{users[0]} uses the destination folder."}
+            problem = game_folders.check_replaceable(destination, games)
+            if problem:
+                return {**entry, "reason": problem}
             if os.path.islink(destination) or not os.path.isdir(destination):
                 return {**entry, "reason": "The destination exists and isn't a folder."}
             return {**entry, "state": "exists", "reason": "The destination folder already exists."}
@@ -3719,8 +3721,9 @@ class Plugin:
         game = next((g for g in games if g["key"] == job["key"]), None)
         if not game or not entry["destination"]:
             raise FolderError(entry["reason"])
-        if any(game_folders.is_inside(p, job["destination"]) for g in games for p in game_folders.game_paths(g)):
-            raise FolderError("A Lutris game uses the destination folder.")
+        problem = game_folders.check_replaceable(job["destination"], games)
+        if problem:
+            raise FolderError(problem)
         return game
 
     @staticmethod

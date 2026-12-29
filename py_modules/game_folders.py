@@ -124,6 +124,17 @@ def check_folder(folder: str, game: Dict[str, Any], games: List[Dict[str, Any]],
     return ""
 
 
+def check_replaceable(folder: str, games: List[Dict[str, Any]]) -> str:
+    """Why a game folder can't go to folder, replacing what is there, or "" if it can."""
+    for game in games:
+        paths = game_paths(game)
+        if any(is_inside(p, folder) for p in paths):
+            return f"{game['name']} uses the destination folder."
+        if game["unreadable"] and not paths and os.path.lexists(folder):
+            return f"The Lutris config of {game['name']} can't be read, so this folder could be in use."
+    return ""
+
+
 def find_folder(game: Dict[str, Any], games: List[Dict[str, Any]], keep: Iterable[str]) -> Dict[str, str]:
     """The game folder as { folder, problem }.
 
