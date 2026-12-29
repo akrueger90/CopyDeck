@@ -1,12 +1,18 @@
 **Test version, not an official CopyDeck release.** It combines all changes from the `feat/*` branches of this fork. The automated tests pass. Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
 
-Changed since 0.2.0-test.1:
-- Move has its own switch among the settings for the game menu, and shows without Copy
-- A game folder that is named like the game's collection has to be confirmed first, and is no longer the example in the drive settings
+Changed since 0.2.0-test.2:
+- German texts when Steam is set to German. The file browser and the older copy and uninstall windows are still in English
+- **Sort Lutris Games** at the top of the panel, once a drive has collection folders
+- "Offer Move" is now called "Show Move" in both places
+- Move keeps the original if anything in Lutris would still lead into it, and follows paths written with `~` or through a link
+- Overwrite checks the free space first, and never replaces a folder that another Lutris game may use
+- Unticking a game frees its destination for another one
+- Drive changes are noticed while a game is copied or moved
+- The launch check follows "Enable Lutris Support", and never blocks a game when it isn't certain which one is meant
 
 New, all optional and off by default:
 - **Whole Lutris Game Folders**: copy a Lutris game with its prefix and everything else, with a destination per drive and folders named after Steam collections
-- **Offer Move**: remove the original once the copy is complete and Lutris uses it
+- **Show Move**: remove the original once the copy is complete and Lutris uses it
 - Sort existing games into collection folders
 - Copy or move several Lutris games at once
 - **Check if Lutris Games Can Start**: a notice, and no launch, while a game's drive isn't connected
