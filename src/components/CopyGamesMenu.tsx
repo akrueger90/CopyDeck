@@ -38,15 +38,9 @@ import {
 } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { subscribeToProgress } from "../lib/jobNotifier";
+import { formatSize } from "../utils/formatStorage";
 import { LutrisBulkSection } from "./LutrisBulkSection";
 import type { BatchJob } from "./MultiSelectPanel";
-
-function formatSize(bytes: number): string {
-  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
-  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(0)} MB`;
-  if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(0)} KB`;
-  return "0 KB";
-}
 
 const rowBorder = "1px solid rgba(255,255,255,0.06)";
 

@@ -4,10 +4,7 @@ import {
   DialogButton,
   Field,
   Focusable,
-  Menu,
-  MenuItem,
   PanelSectionRow,
-  showContextMenu,
   showModal,
   TextField,
   ToggleField,
@@ -31,7 +28,7 @@ import {
 import { getCollectionNames } from "../lib/collections";
 import { cleanFolderName } from "../lib/folderNames";
 import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
-import { formatStorageGb } from "../utils/formatStorage";
+import { showDriveMenu } from "./driveMenu";
 import { browseForFolder, showGameFolderDialog } from "./GameFolderDialog";
 import { SettingToggle } from "./SettingToggle";
 
@@ -52,16 +49,8 @@ export async function offerGameFolders(appid: number, action: "copy" | "move"): 
     toaster.toast({ title: "CopyDeck", body: "No other drive is connected." });
     return true;
   }
-  showContextMenu(
-    <Menu label={`${action === "move" ? "Move" : "Copy"} ${game.name} to`} cancelText="Back">
-      {targets.map((drive) => (
-        <MenuItem key={drive.path} onSelected={() => showGameFolderDialog({ drive, games: [game], action })}>
-          {drive.label}
-          <span style={{ color: "#888", marginLeft: 16 }}>{formatStorageGb(drive.free_gb)} free</span>
-        </MenuItem>
-      ))}
-    </Menu>,
-    window,
+  showDriveMenu(`${action === "move" ? "Move" : "Copy"} ${game.name} to`, targets, (drive) =>
+    showGameFolderDialog({ drive, games: [game], action }),
   );
   return true;
 }
@@ -99,14 +88,7 @@ export const SortGamesButton = () => {
     } else if (sortable.length === 1) {
       await sortGamesOn(sortable[0]);
     } else {
-      showContextMenu(
-        <Menu label="Sort games on" cancelText="Back">
-          {sortable.map((drive) => (
-            <MenuItem key={drive.path} onSelected={() => sortGamesOn(drive)}>{drive.label}</MenuItem>
-          ))}
-        </Menu>,
-        window,
-      );
+      showDriveMenu("Sort games on", sortable, sortGamesOn);
     }
   };
 

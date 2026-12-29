@@ -1,9 +1,9 @@
-import { DialogButton, Focusable, Menu, MenuItem, showContextMenu } from "@decky/ui";
+import { DialogButton, Focusable } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { driveOf, getConnectedDrives, getLutrisGames, useGameFolderSettings } from "../lib/gameFolders";
 import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
-import { formatStorageGb } from "../utils/formatStorage";
+import { showDriveMenu } from "./driveMenu";
 import { showGameFolderDialog } from "./GameFolderDialog";
 
 /** Lutris games in the list of all games, by drive, to copy or move several at once. */
@@ -42,21 +42,10 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
   };
 
   const pickDrive = (action: "copy" | "move") => {
-    const start = (drive: Drive) => {
+    showDriveMenu(action === "move" ? "Move to drive..." : "Copy to drive...", targets, (drive) => {
       setSelected(new Set());
       showGameFolderDialog({ drive, games: chosen.filter((g) => placeOf(g) !== drive), action });
-    };
-    showContextMenu(
-      <Menu label={action === "move" ? "Move to drive..." : "Copy to drive..."} cancelText="Back">
-        {targets.map((drive) => (
-          <MenuItem key={drive.path} onSelected={() => start(drive)}>
-            {drive.label}
-            <span style={{ color: "#888", marginLeft: 16 }}>{formatStorageGb(drive.free_gb)} free</span>
-          </MenuItem>
-        ))}
-      </Menu>,
-      window,
-    );
+    });
   };
 
   const groups = [...drives, undefined]

@@ -26,6 +26,7 @@ import {
   type LutrisLibraryGame,
   type PlannedGameFolder,
 } from "../utils/backendApi";
+import { formatSize } from "../utils/formatStorage";
 
 /** What the user decided about a game. */
 interface Choice {
@@ -44,9 +45,6 @@ interface DialogOptions {
   choices?: Choices;
   action: "copy" | "move" | "sort";
 }
-
-const formatSize = (bytes: number): string =>
-  bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.ceil(bytes / 1e6)} MB`;
 
 const smallButton = { width: "auto", minWidth: 0, padding: "4px 12px", fontSize: 12 };
 
