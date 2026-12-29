@@ -38,7 +38,9 @@ export function translateMessage(dictionary: Dictionary, message: string): strin
   for (const { names, regex, text } of patternsOf(dictionary)) {
     const match = regex.exec(message);
     if (match) {
-      return fill(text, Object.fromEntries(names.map((name, i) => [name, translateMessage(dictionary, match[i + 1])])));
+      // Only {error} holds a message itself. Other values are names and paths, which stay as they are.
+      const value = (name: string, found: string) => (name === "error" ? translateMessage(dictionary, found) : found);
+      return fill(text, Object.fromEntries(names.map((name, i) => [name, value(name, match[i + 1])])));
     }
   }
   return message;

@@ -21,6 +21,7 @@ test("finished messages are recognised", () => {
     de("The game stays where it is. Not enough space: 3.0 GB needed, 1.0 GB free."),
     "Das Spiel bleibt, wo es ist. Nicht genug Platz: 3.0 GB benötigt, 1.0 GB frei.",
   );
+  assert.equal(de("History is inside this folder too."), "History liegt auch in diesem Ordner.");
   assert.equal(de("[Errno 5] Input/output error"), "[Errno 5] Input/output error");
 });
 
