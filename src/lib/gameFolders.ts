@@ -10,6 +10,7 @@ import {
   type LutrisLibraryGame,
 } from "../utils/backendApi";
 import { getCollectionNames } from "./collections";
+import { cleanFolderName } from "./folderNames";
 import { refreshUnavailable } from "./unavailableGames";
 
 // Copying whole folders of Lutris games: the settings, and what follows from them.
@@ -81,7 +82,7 @@ export function collectionFolder(drive: Drive, game: LutrisLibraryGame): string 
 export async function getLutrisGames(): Promise<LutrisLibraryGame[]> {
   return (await getLutrisLibrary()).map((game) => {
     const name = folderName(game.folder).toLowerCase();
-    const isCollection = getCollectionNames(game.appids)?.some((c) => c.trim().toLowerCase() === name);
+    const isCollection = getCollectionNames(game.appids)?.some((c) => cleanFolderName(c).toLowerCase() === name);
     return isCollection && !game.problem
       ? { ...game, problem: "This folder is named like the game's collection, so it may hold more than this game." }
       : game;

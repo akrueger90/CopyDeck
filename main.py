@@ -2356,13 +2356,18 @@ class Plugin:
                     "error": "Lutris game detected but could not extract game ID"}
 
         # Ids are only unique within one Lutris install, so look in the right one
-        kind = "flatpak" if "net.lutris.Lutris" in f"{exe} {launch_opts}" else "native"
+        kind = Plugin._lutris_kind(exe, launch_opts)
         game_info = await self.get_lutris_game_info(lutris_id_str, kind)
         return {
             "is_lutris": True,
             "lutris_id": lutris_id_str,
             "game_info": game_info,
         }
+
+    @staticmethod
+    def _lutris_kind(exe: str, launch_options: str) -> str:
+        """Which Lutris install a shortcut starts."""
+        return "flatpak" if "net.lutris.Lutris" in f"{exe} {launch_options}" else "native"
 
     async def uninstall_nonsteam(self, game_dir: str, appid: str = "") -> Dict[str, Any]:
         """Delete a non-Steam game folder and optionally remove its shortcut entry."""
@@ -2850,6 +2855,7 @@ class Plugin:
             "slug": game.get("slug"),
             "name": game.get("name"),
             "runner": game.get("runner") or "",
+            "directory": game.get("directory") or "",
             "install_dir": str(Path(values["exe"]).parent) if values["exe"] else game.get("directory") or "",
             "exe": values["exe"],
             "args": values["args"],
@@ -2896,7 +2902,7 @@ class Plugin:
     @staticmethod
     def _lutris_shortcuts() -> Dict[str, Dict[str, Any]]:
         """The Lutris games that are in the Steam library, by Steam appid."""
-        games: Dict[tuple, Dict[str, Any]] = {}
+        games: Dict[tuple, Optional[Dict[str, Any]]] = {}
         kinds = set()
         for loc in Plugin._lutris_locations():
             if not loc["pga_db"].exists():
@@ -2904,12 +2910,14 @@ class Plugin:
             kinds.add(loc["kind"])
             for game in lutris_config.read_games(loc["pga_db"]):
                 games[(loc["kind"], str(game["id"]))] = {**game, "location": loc}
-                games.setdefault((loc["kind"], f"slug:{game.get('slug')}"), {**game, "location": loc})
+                # Two games can share a slug. Then it isn't certain which one is meant.
+                slug = (loc["kind"], f"slug:{game.get('slug')}")
+                games[slug] = None if slug in games else {**game, "location": loc}
         result = {}
         for shortcut in steam_shortcuts.read_all(Path.home()):
             exe, options = shortcut["exe"], shortcut["launch_options"]
             lutris_id = Plugin._detect_lutris_id(exe, shortcut["start_dir"], options)
-            kind = "flatpak" if "net.lutris.Lutris" in f"{exe} {options}" else "native"
+            kind = Plugin._lutris_kind(exe, options)
             if kind not in kinds and len(kinds) == 1:
                 kind = next(iter(kinds))
             game = games.get((kind, lutris_id))
@@ -2920,6 +2928,8 @@ class Plugin:
     async def get_unavailable_games(self) -> List[str]:
         """Steam appids of the Lutris games whose files can't be reached right now."""
         def check() -> List[str]:
+            if settings.getSetting("lutris_support", "true") == "false":
+                return []
             return [
                 appid for appid, game in Plugin._lutris_shortcuts().items()
                 if lutris_config.is_unavailable({"exe": game["exe"], "prefix": game["prefix_path"]})
@@ -3406,6 +3416,7 @@ class Plugin:
         Work out where games would go on a drive, without changing anything.
         requests: { key, collection, folder }. collection is the name of the
           collection folder, "" for none. folder is only set if the user picked one.
+          skip: the user doesn't want this game, so it doesn't take up its destination.
         Returns { games: [{ key, name, folder, destination, state, reason, size, needed }], free }.
         needed is the size without what is at the destination already.
         state: "ready", "resume" (continues an unfinished copy), "exists" (needs
@@ -3416,9 +3427,9 @@ class Plugin:
             base = Plugin._base_folder(drive)
             planned = [Plugin._plan_game_folder(r, base, games, keep) for r in requests]
             seen: Dict[str, str] = {}
-            for entry in planned:
+            for skipped, entry in zip((r.get("skip") for r in requests), planned):
                 place = entry["destination"].casefold()
-                if entry["state"] == "blocked" or not place:
+                if entry["state"] == "blocked" or not place or skipped:
                     continue
                 if place in seen:
                     entry.update(state="blocked", reason=f"{seen[place]} goes to the same folder.")
@@ -3428,11 +3439,10 @@ class Plugin:
                     if not entry["folder"]:
                         continue
                     entry["size"] = Plugin._folder_size(entry["folder"])
-                    present = {
-                        "resume": game_folders.unfinished_copy(entry["folder"], entry["destination"]),
-                        "exists": entry["destination"],
-                    }.get(entry["state"])
-                    entry["needed"] = max(0, entry["size"] - (Plugin._folder_size(present) if present else 0))
+                    present = {game_folders.unfinished_copy(entry["folder"], entry["destination"])} - {""}
+                    if entry["state"] == "exists":
+                        present.add(entry["destination"])
+                    entry["needed"] = max(0, entry["size"] - sum(map(Plugin._folder_size, present)))
             try:
                 free = shutil.disk_usage(drive).free
             except OSError:
@@ -3474,7 +3484,8 @@ class Plugin:
             return {**entry, "reason": "The game is already there."}
         if game_folders.is_inside(destination, folder) or game_folders.is_inside(folder, destination):
             return {**entry, "reason": "The source and the destination are in each other."}
-        if game_folders.unfinished_copy(folder, destination):
+        unfinished = game_folders.unfinished_copy(folder, destination)
+        if unfinished and (unfinished == destination or not os.path.lexists(destination)):
             return {**entry, "state": "resume"}
         if os.path.lexists(destination):
             users = [g["name"] for g in games if any(
@@ -3712,7 +3723,9 @@ class Plugin:
     def _point_lutris_at_folder(game: Dict[str, Any], old: str, new: str) -> None:
         """Change every path into the old game folder. On failure nothing is changed."""
         before = lutris_config.read_config(game["yml_path"])
-        after = lutris_config.relocate(before, game_folders.spellings(old), new)
+        after = lutris_config.relocate_config(before, game_folders.spellings(old), new)
+        if game_folders.leads_into(lutris_config.game_values(after), old):
+            raise FolderError("Lutris couldn't be pointed at the new folder.")
         try:
             lutris_config.write_config(game["yml_path"], after)
             values = lutris_config.game_values(lutris_config.read_config(game["yml_path"]))

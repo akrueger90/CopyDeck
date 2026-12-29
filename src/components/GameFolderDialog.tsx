@@ -79,16 +79,24 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const verb = move ? "Move" : "Copy";
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
-  const requests = games.filter((g) => choices[g.key].collection !== null).map((g) => request(g.key));
+  /** Whether the user still has to say which folder is the game's. */
+  const isUnclear = (game: LutrisLibraryGame) => !!game.problem && !choices[game.key].folder;
+  const requests = games
+    .filter((g) => choices[g.key].collection !== null)
+    .map((g) => ({ ...request(g.key), skip: isUnclear(g) || choices[g.key].ticked === false }));
   const requestId = JSON.stringify(requests);
   const latest = useRef(requestId);
   latest.current = requestId;
+  const placesId = JSON.stringify(requests.map(({ skip, ...rest }) => rest));
+  const plannedPlaces = useRef("");
 
   const sizeKey = (entry: PlannedGameFolder) => `${entry.folder}\n${entry.destination}`;
 
   useEffect(() => {
     const isLatest = () => latest.current === requestId;
-    setPlan(null);
+    // Ticking a game changes little, so the list stays usable meanwhile
+    if (plannedPlaces.current !== placesId) setPlan(null);
+    plannedPlaces.current = placesId;
     setError("");
     (async () => {
       const next = await planGameFolders(drive.path, requests, false);
@@ -104,8 +112,6 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const planned = (key: string) => plan?.games.find((g) => g.key === key);
   const canStart = (entry?: PlannedGameFolder) =>
     entry?.state === "ready" || entry?.state === "resume" || (single && entry?.state === "exists");
-  /** Whether the user still has to say which folder is the game's. */
-  const isUnclear = (game: LutrisLibraryGame) => !!game.problem && !choices[game.key].folder;
   const isTicked = (key: string) =>
     canStart(planned(key)) && !games.some((g) => g.key === key && isUnclear(g)) && (single || choices[key].ticked !== false);
 

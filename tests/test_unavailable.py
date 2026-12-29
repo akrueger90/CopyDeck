@@ -4,6 +4,7 @@ import threading
 
 import drive_watch
 import lutris_config
+import main
 import pytest
 from conftest import write
 
@@ -53,6 +54,20 @@ def test_kinds_of_shortcuts(plugin, lutris, options, exe):
     game, _ = lutris.add("Quest", "/gone/quest.exe")
     lutris.add_to_steam(game, options=options, exe=exe)
     assert asyncio.run(plugin.get_unavailable_games()) == [str(3000000000 + game)]
+
+
+def test_shared_slug_flags_nothing(plugin, lutris, home):
+    lutris.add("Quest", "/gone/quest.exe", timestamp=1800000000)
+    here, _ = lutris.add("Quest", write(home / "quest.exe"))
+    lutris.add_to_steam(here, options="lutris:rungame/quest")
+    assert asyncio.run(plugin.get_unavailable_games()) == []
+
+
+def test_nothing_is_flagged_without_lutris_support(plugin, lutris, monkeypatch):
+    game, _ = lutris.add("Quest", "/gone/quest.exe")
+    lutris.add_to_steam(game)
+    monkeypatch.setitem(main.settings.values, "lutris_support", "false")
+    assert asyncio.run(plugin.get_unavailable_games()) == []
 
 
 def test_watch_reports_waking_up(monkeypatch):
