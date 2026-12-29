@@ -5,7 +5,6 @@ import json
 import os
 import re
 import shutil
-import sqlite3
 import threading
 import time
 from pathlib import Path
@@ -16,7 +15,7 @@ import drive_watch
 import game_folders
 import lutris_config
 import steam_shortcuts
-from game_folders import FolderError
+from folder_tasks import FolderTasks
 from lutris_config import LutrisConfigError
 from settings import SettingsManager  # type: ignore
 
@@ -256,9 +255,6 @@ def _count_files(path: Path) -> int:
         return 0
 
 
-TARGET_HISTORY_MAX = 6  # the same as HISTORY_MAX in backendApi.ts
-
-
 class Plugin:
     _loop: Optional[asyncio.AbstractEventLoop] = None
     _copy_progress: Dict[str, Dict[str, Any]] = {}
@@ -271,6 +267,9 @@ class Plugin:
     _remove_partial_on_cancel: Dict[str, bool] = {}
     _stop_after_current: bool = False  # set by cancel_copy; clears pause so current job finishes then queue exits
     _complete_seq: int = 0  # increments when a job is first observed as completed
+
+    def __init__(self) -> None:
+        self._folders = FolderTasks(Plugin._lutris_library, settings, self._emit)
 
     @staticmethod
     def _safe_remove_partial_path(path_str: str) -> bool:
@@ -3353,67 +3352,24 @@ class Plugin:
     def _lutris_library() -> List[Dict[str, Any]]:
         """All installed Lutris games, each with the Steam appids of its shortcuts."""
         games: Dict[str, Dict[str, Any]] = {}
-        for loc in Plugin._lutris_locations():
-            if loc["pga_db"].exists():
-                for row in lutris_config.read_games(loc["pga_db"]):
-                    if row.get("installed"):
-                        game = {**Plugin._lutris_game_record(row, loc), "appids": []}
-                        games[game["key"]] = game
+        for loc, rows in Plugin._lutris_installs():
+            for row in rows:
+                if row.get("installed"):
+                    game = {**Plugin._lutris_game_record(row, loc), "appids": []}
+                    games[game["key"]] = game
         for appid, game in Plugin._lutris_shortcuts().items():
             if game["key"] in games:
                 games[game["key"]]["appids"].append(appid)
         return list(games.values())
 
-    @staticmethod
-    def _drive_settings() -> Dict[str, Dict[str, Any]]:
-        """Where whole game folders go, by drive: { base, collections }."""
-        try:
-            stored = json.loads(settings.getSetting("lutris_drives", "{}"))
-            return stored if isinstance(stored, dict) else {}
-        except (TypeError, ValueError):
-            return {}
-
-    @staticmethod
-    def _base_folder(drive: str) -> str:
-        """The folder on a drive that holds the game folders, or the collection folders."""
-        home = str(Path.home())
-        default = "Games" if drive == home else ""
-        base = Plugin._drive_settings().get(drive, {}).get("base", default)
-        return os.path.join(drive, *(part for part in base.split("/") if part not in ("", ".", "..")))
-
-    @staticmethod
-    def _shared_folders() -> List[str]:
-        """Folders that can't be the folder of a single game."""
-        home = str(Path.home())
-        return [home, *(Plugin._base_folder(drive) for drive in {home, *Plugin._drive_settings()})]
-
     async def get_lutris_library(self) -> List[Dict[str, Any]]:
         """All installed Lutris games as { key, name, appids, folder, problem }.
         With a problem, folder is only a suggestion."""
-        def read() -> List[Dict[str, Any]]:
-            games, keep = Plugin._lutris_library(), Plugin._shared_folders()
-            return [
-                {"key": g["key"], "name": g["name"], "appids": g["appids"], **game_folders.find_folder(g, games, keep)}
-                for g in games
-            ]
-        return await asyncio.to_thread(read)
+        return await asyncio.to_thread(self._folders.list_games)
 
     async def get_collection_folders(self, drive: str) -> List[str]:
         """Names of the folders in a drive's base folder that aren't game folders."""
-        def read() -> List[str]:
-            games, base = Plugin._lutris_library(), Plugin._base_folder(drive)
-            keep = Plugin._shared_folders()
-            taken = {os.path.realpath(game_folders.find_folder(g, games, keep)["folder"]) for g in games}
-            try:
-                return sorted(
-                    e.name for e in os.scandir(base)
-                    if e.is_dir() and not e.name.startswith((".", "$"))
-                    and not e.name.endswith(game_folders.PARTIAL_SUFFIX)
-                    and os.path.realpath(e.path) not in taken
-                )
-            except OSError:
-                return []
-        return await asyncio.to_thread(read)
+        return await asyncio.to_thread(self._folders.collection_folders, drive)
 
     async def plan_game_folders(
         self, drive: str, requests: List[Dict[str, Any]], with_sizes: bool = False
@@ -3428,79 +3384,7 @@ class Plugin:
         state: "ready", "resume" (continues an unfinished copy), "exists" (needs
           overwriting) or "blocked", with a reason for the last two.
         """
-        def plan() -> Dict[str, Any]:
-            games, keep = Plugin._lutris_library(), Plugin._shared_folders()
-            base = Plugin._base_folder(drive)
-            planned = [Plugin._plan_game_folder(r, base, games, keep) for r in requests]
-            seen: Dict[str, str] = {}
-            for skipped, entry in zip((r.get("skip") for r in requests), planned):
-                place = entry["destination"].casefold()
-                if entry["state"] == "blocked" or not place or skipped:
-                    continue
-                if place in seen:
-                    entry.update(state="blocked", reason=f"{seen[place]} goes to the same folder.")
-                seen.setdefault(place, entry["name"])
-            if with_sizes:
-                for entry in planned:
-                    if not entry["folder"]:
-                        continue
-                    entry["size"] = Plugin._folder_size(entry["folder"])
-                    present = {game_folders.unfinished_copy(entry["folder"], entry["destination"])} - {""}
-                    if entry["state"] == "exists":
-                        present.add(entry["destination"])
-                    entry["needed"] = max(0, entry["size"] - sum(map(Plugin._folder_size, present)))
-            try:
-                free = shutil.disk_usage(drive).free
-            except OSError:
-                free = 0
-            return {"games": planned, "free": free}
-        return await asyncio.to_thread(plan)
-
-    @staticmethod
-    def _folder_size(folder: str) -> int:
-        try:
-            return game_folders.total_size(game_folders.scan(folder))
-        except OSError:
-            return 0
-
-    @staticmethod
-    def _plan_game_folder(
-        request: Dict[str, Any], base: str, games: List[Dict[str, Any]], keep: List[str]
-    ) -> Dict[str, Any]:
-        game = next((g for g in games if g["key"] == request["key"]), None)
-        entry = {
-            "key": request["key"], "name": game["name"] if game else "", "folder": "",
-            "destination": "", "state": "blocked", "reason": "",
-            "size": 0, "needed": 0,
-        }
-        if not game:
-            return {**entry, "reason": "Lutris doesn't have this game any more."}
-        folder = os.path.normpath(request["folder"]) if request.get("folder") else ""
-        if folder:
-            problem = game_folders.check_folder(folder, game, games, keep)
-        else:
-            found = game_folders.find_folder(game, games, keep)
-            folder, problem = found["folder"], found["problem"]
-        entry["folder"] = folder
-        if problem:
-            return {**entry, "reason": problem}
-        destination = game_folders.destination(base, request.get("collection") or "", folder)
-        entry["destination"] = destination
-        if os.path.lexists(destination) and os.path.realpath(destination) == os.path.realpath(folder):
-            return {**entry, "reason": "The game is already there."}
-        if game_folders.is_inside(destination, folder) or game_folders.is_inside(folder, destination):
-            return {**entry, "reason": "The source and the destination are in each other."}
-        unfinished = game_folders.unfinished_copy(folder, destination)
-        if unfinished and (unfinished == destination or not os.path.lexists(destination)):
-            return {**entry, "state": "resume"}
-        if os.path.lexists(destination):
-            problem = game_folders.check_replaceable(destination, games)
-            if problem:
-                return {**entry, "reason": problem}
-            if os.path.islink(destination) or not os.path.isdir(destination):
-                return {**entry, "reason": "The destination exists and isn't a folder."}
-            return {**entry, "state": "exists", "reason": "The destination folder already exists."}
-        return {**entry, "state": "ready"}
+        return await asyncio.to_thread(self._folders.plan, drive, requests, with_sizes)
 
     async def queue_game_folders(self, drive: str, requests: List[Dict[str, Any]]) -> Dict[str, Any]:
         """
@@ -3547,95 +3431,12 @@ class Plugin:
             if progress["status"] == "paused":
                 progress.update(status="copying", stage="Copying...")
 
-        copy = game_folders.FolderCopy(
-            job["folder"], job["destination"],
-            progress=lambda copied, total: progress.update(copied=copied, total=total),
-            checkpoint=checkpoint,
-        )
-        try:
-            progress.update(status="copying", stage="Copying...")
-            game = Plugin._check_game_folder_job(job)
-            copy.run(overwrite=job["overwrite"])
-            # From here on it is too late to cancel
-            progress.update(status="copying", stage="Updating Lutris...", done=False)
-            Plugin._point_lutris_at_folder(game, job["folder"], job["destination"])
-            copy.finish()
-            Plugin._remember_old_target(game, job["folder"])
-            self._emit("lutris_paths_changed", game["appids"])
-            progress.update(status="done", stage="Done", done=True)
-            decky.logger.info(f"CopyDeck game folder: {job['folder']} -> {job['destination']} OK")
-        except game_folders.Cancelled:
-            progress.update(status="cancelled", stage="Cancelled", done=True)
-        except Exception as e:
-            decky.logger.warning(f"CopyDeck game folder {job['folder']} -> {job['destination']}: {e!r}")
-            progress.update(status="error", stage="Error", done=True, error=f"The game stays where it is. {e}")
+        self._folders.transfer(job, progress, checkpoint)
 
     def _emit(self, event: str, *args: Any) -> None:
         """Send an event to the frontend from a worker thread."""
         if self._loop:
             asyncio.run_coroutine_threadsafe(decky.emit(event, *args), self._loop)
-
-    @staticmethod
-    def _remember_old_target(game: Dict[str, Any], old: str) -> None:
-        """Add the paths a game had before to its target history (see TargetSnapshot
-        in backendApi.ts), so that the user can switch back to them."""
-        snapshot = {
-            "exe": game["exe"], "startDir": "", "launchOptions": "",
-            "isLutris": True, "lutrisId": game["id"], "lutrisPgaDb": game["pga_db"],
-            "lutrisYmlPath": game["yml_path"], "lutrisInstallDir": old,
-            "lutrisPrefixPath": game["prefix_path"], "lutrisArgs": game["args"],
-            "lutrisWorkingDir": game["working_dir"],
-        }
-        for appid in game["appids"]:
-            key = f"target_history_{appid}"
-            try:
-                history = json.loads(settings.getSetting(key, "[]"))
-            except (TypeError, ValueError):
-                history = []
-            history = [h for h in history if not isinstance(h, dict) or h.get("exe") != game["exe"]]
-            settings.setSetting(key, json.dumps([snapshot, *history][:TARGET_HISTORY_MAX]))
-
-    @staticmethod
-    def _check_game_folder_job(job: Dict[str, Any]) -> Dict[str, Any]:
-        """The game of a job. Things may have changed while it was in the queue."""
-        if not os.path.isdir(job["drive"]) or not (
-            os.path.ismount(job["drive"]) or job["drive"] == str(Path.home())
-        ):
-            raise FolderError("The drive isn't connected.")
-        games = Plugin._lutris_library()
-        base = Plugin._base_folder(job["drive"])
-        # Only the source is taken from this plan; the destination was agreed on
-        entry = Plugin._plan_game_folder(
-            {"key": job["key"], "folder": job["folder"]}, base, games, Plugin._shared_folders())
-        game = next((g for g in games if g["key"] == job["key"]), None)
-        if not game or not entry["destination"]:
-            raise FolderError(entry["reason"])
-        problem = game_folders.check_replaceable(job["destination"], games)
-        if problem:
-            raise FolderError(problem)
-        return game
-
-    @staticmethod
-    def _point_lutris_at_folder(game: Dict[str, Any], old: str, new: str) -> None:
-        """Change every path into the old game folder. On failure nothing is changed."""
-        before = lutris_config.read_config(game["yml_path"])
-        after = lutris_config.relocate_config(before, game_folders.spellings(old), new)
-        if game_folders.leads_into(lutris_config.game_values(after), old):
-            raise FolderError("Lutris couldn't be pointed at the new folder.")
-        lutris_config.write_config(game["yml_path"], after)
-        try:
-            values = lutris_config.game_values(lutris_config.read_config(game["yml_path"]))
-            exe = os.path.expanduser(values["exe"])
-            if not game_folders.is_inside(exe, new) or lutris_config.is_unavailable(values):
-                raise FolderError("Lutris couldn't be pointed at the new folder.")
-        except (FolderError, LutrisConfigError):
-            lutris_config.write_config(game["yml_path"], before)
-            raise
-        # Only used by Lutris to remove a game's files, so not worth failing for
-        try:
-            lutris_config.move_directory(Path(game["pga_db"]), game["id"], game_folders.spellings(old), new)
-        except sqlite3.Error as e:
-            decky.logger.warning(f"CopyDeck: could not update the folder of {game['name']} in Lutris: {e}")
 
     async def get_setting(self, key: str, default_val: str) -> str:
         """Get a persisted plugin setting (Decky SettingsManager)."""
