@@ -7,6 +7,7 @@ import lutris_config
 import main
 import pytest
 from conftest import plan, run, transfer, tree, write
+from folder_tasks import FolderTasks
 from game_folders import FolderCopy, FolderError
 
 
@@ -72,8 +73,8 @@ def test_existing_collection_folder_is_reused(plugin, add_game, drive):
 
 def test_base_folder_stays_on_the_drive(plugin, home):
     main.settings.values["lutris_drives"] = json.dumps({"/d": {"base": "/../x/./y/"}})
-    assert plugin._base_folder("/d") == "/d/x/y"
-    assert plugin._base_folder(str(home)) == str(home / "Games")
+    assert plugin._folders.base_folder("/d") == "/d/x/y"
+    assert plugin._folders.base_folder(str(home)) == str(home / "Games")
     main.settings.values.clear()
 
 
@@ -196,7 +197,7 @@ def test_large_file_is_continued_near_its_end(tmp_path, monkeypatch):
 def test_interruption_after_the_last_step(plugin, add_game, drive, monkeypatch):
     key, folder, _ = add_game()
     with monkeypatch.context() as m:
-        m.setattr(main.Plugin, "_point_lutris_at_folder", lambda *a: (_ for _ in ()).throw(OSError("power loss")))
+        m.setattr(FolderTasks, "_point_lutris_at", lambda *a: (_ for _ in ()).throw(OSError("power loss")))
         assert transfer(plugin, drive, key)["status"] == "error"
     assert (drive / "Quest").exists()
     assert plan(plugin, drive, key)["state"] == "resume"

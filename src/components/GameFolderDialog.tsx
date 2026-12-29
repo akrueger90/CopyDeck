@@ -21,6 +21,7 @@ import {
   planGameFolders,
   queueGameFolders,
   type Drive,
+  type GameFolderAction,
   type GameFolderPlan,
   type LutrisLibraryGame,
   type PlannedGameFolder,
@@ -41,8 +42,7 @@ interface DialogOptions {
   drive: Drive;
   games: LutrisLibraryGame[];
   choices?: Choices;
-  /** Remove the originals afterwards */
-  move?: boolean;
+  action: GameFolderAction;
 }
 
 const formatSize = (bytes: number): string =>
@@ -66,7 +66,7 @@ export function browseForFolder(initialPath: string, banner: string, onSelect: (
 /** Shows where games will go, lets the user settle what isn't clear, and starts copying. */
 export const showGameFolderDialog = (options: DialogOptions) => showModal(<GameFolderDialog {...options} />, window);
 
-const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeModal }: DialogOptions & { closeModal?: () => void }) => {
+const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }: DialogOptions & { closeModal?: () => void }) => {
   const [choices, setChoices] = useState<Choices>(
     () => initial ?? Object.fromEntries(games.map((g) => [g.key, { collection: collectionFolder(drive, g) }])),
   );
@@ -76,7 +76,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const single = games.length === 1;
-  const verb = move ? "Move" : "Copy";
+  const verb = action === "move" ? "Move" : "Copy";
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
   /** Whether the user still has to say which folder is the game's. */
@@ -148,7 +148,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
       closeModal?.();
       browseForFolder(game.folder || "/", `Choose the folder that holds all of ${game.name}`, (folder) =>
         showGameFolderDialog({
-          drive, games, move, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
+          drive, games, action, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
         }),
       );
     };
@@ -165,7 +165,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
   const start = async () => {
     setStarting(true);
     try {
-      const result = await queueGameFolders(drive.path, ticked.map((entry) => ({ ...request(entry.key), overwrite })), move);
+      const result = await queueGameFolders(drive.path, ticked.map((entry) => ({ ...request(entry.key), overwrite })), action);
       if (!result.success) throw new Error(result.error);
       closeModal?.();
       toaster.toast({ title: "Queued", body: ticked.length === 1 ? ticked[0].name : `${ticked.length} games` });
@@ -242,7 +242,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, move = false, closeM
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
           {verb} {single ? games[0].name : "games"} to {drive.label}
         </div>
-        {move && (
+        {action === "move" && (
           <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>
             The original is removed once the copy is complete and Lutris uses it.
           </div>

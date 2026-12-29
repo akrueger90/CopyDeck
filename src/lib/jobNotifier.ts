@@ -115,7 +115,7 @@ function processResult(result: AllProgress) {
         toaster.toast({ title: "Already on drive", body: name });
       } else {
         playSound("deck_ui_achievement_toast");
-        toaster.toast({ title: job.move ? "Moved!" : "Copied!", body: job.warning ? `${name}. ${job.warning}` : name });
+        toaster.toast({ title: job.action === "move" ? "Moved!" : "Copied!", body: job.warning ? `${name}. ${job.warning}` : name });
       }
     }
   }
@@ -142,7 +142,7 @@ function processResult(result: AllProgress) {
       // Non-grouped job error: Steam game, non-Steam folder, or ROM file copy
       playSound("deck_ui_toast");
       toaster.toast({
-        title: job.move ? "Move error" : "Copy error",
+        title: job.action === "move" ? "Move error" : "Copy error",
         body: job.error ? `${name}: ${job.error}` : name,
       });
     }
