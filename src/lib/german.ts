@@ -353,4 +353,10 @@ export const german: Dictionary = {
   "Lutris restore failed": "Lutris-Pfade konnten nicht wiederhergestellt werden",
   "Target restored": "Ziel wiederhergestellt",
   "Failed to set target": "Ziel konnte nicht festgelegt werden",
+
+  // Updating the test version
+  "Test Version": "Testversion",
+  "Update CopyDeck": "CopyDeck aktualisieren",
+  "This is the newest test version.": "Das ist die neueste Testversion.",
+  "Could not update: {error}": "Aktualisieren nicht möglich: {error}",
 };

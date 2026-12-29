@@ -50,3 +50,23 @@ jobs:
         run: |
           gh release create "v$VERSION" CopyDeck.zip --prerelease --target "$GITHUB_SHA" \
             --title "CopyDeck $VERSION (test version)" --notes-file .github/test-release.md
+      # The same address for every version: the zip for Decky's "Install Plugin from URL",
+      # latest.json for the update button in the panel.
+      - env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p latest
+          gh release download "v$VERSION" --pattern CopyDeck.zip --dir latest --clobber
+          jq -n --arg version "$VERSION" \
+            --arg sha256 "$(sha256sum latest/CopyDeck.zip | cut -d ' ' -f 1)" \
+            --arg artifact "https://github.com/$GH_REPO/releases/download/v$VERSION/CopyDeck.zip" \
+            '{$version, $sha256, $artifact}' > latest/latest.json
+          title="Newest test version ($VERSION)"
+          notes="The newest test version, always at the same address. Its changes are listed in the release v$VERSION."
+          if gh release view test > /dev/null 2>&1; then
+            gh release upload test latest/CopyDeck.zip latest/latest.json --clobber
+            gh release edit test --title "$title" --notes "$notes"
+          else
+            gh release create test latest/CopyDeck.zip latest/latest.json --prerelease \
+              --target "$GITHUB_SHA" --title "$title" --notes "$notes"
+          fi

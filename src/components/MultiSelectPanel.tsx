@@ -40,6 +40,7 @@ import { t } from "../lib/i18n";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
 import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames, SortGamesButton } from "./GameFolders";
+import { TestVersionUpdate } from "./TestVersionUpdate";
 import { UnavailableGameSettings } from "./UnavailableGame";
 import { refreshUnavailable } from "../lib/unavailableGames";
 import { BatchProgressPanel } from "./BatchProgressPanel";
@@ -1331,6 +1332,7 @@ export function MultiSelectPanel() {
       <PanelSection title={t("Copy Progress")}>
         <BatchProgressPanel />
       </PanelSection>
+      <TestVersionUpdate />
     </Focusable>
   );
 }

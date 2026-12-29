@@ -1,6 +1,10 @@
 **Test version, not an official CopyDeck release.** It combines all changes from the `feat/*` branches of this fork. The automated tests pass. Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
 
-Changed since 0.2.0-test.3:
+Changed since 0.2.0-test.4:
+- **Update CopyDeck** at the bottom of the panel looks for a newer test version, and Decky then asks whether to install it
+- The newest test version is always at `github.com/akrueger90/CopyDeck/releases/download/test/CopyDeck.zip`
+
+Changed in 0.2.0-test.4:
 - Only the code was tidied up: whole game folders have a module of their own, and duplicated code is shared. Nothing should behave differently
 
 Changed in 0.2.0-test.3:
