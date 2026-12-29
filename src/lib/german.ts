@@ -140,7 +140,8 @@ export const german: Dictionary = {
   "The game is already there.": "Das Spiel ist schon dort.",
   "The source and the destination are in each other.": "Quelle und Ziel liegen ineinander.",
   "{name} uses the destination folder.": "{name} benutzt den Zielordner.",
-  "A Lutris game uses the destination folder.": "Ein Lutris-Spiel benutzt den Zielordner.",
+  "The Lutris config of {name} can't be read, so this folder could be in use.":
+    "Die Lutris-Konfiguration von {name} ist nicht lesbar, also könnte dieser Ordner benutzt werden.",
   "The destination exists and isn't a folder.": "Das Ziel gibt es schon, und es ist kein Ordner.",
   "The destination folder already exists.": "Den Zielordner gibt es schon.",
   "The destination is inside the folder of {name}.": "Das Ziel liegt im Ordner von {name}.",
