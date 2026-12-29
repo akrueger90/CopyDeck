@@ -1,0 +1,52 @@
+# Publishes a pre-release when the version in package.json is new.
+# Only for the fork's test branch, not meant for upstream.
+name: Test release
+
+on:
+  push:
+    branches: [test/all-changes]
+
+permissions:
+  contents: read
+
+concurrency: test-release
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  release:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version=$(jq -r .version package.json)
+          case "$version" in *-test.*) ;; *) echo "$version is not a test version"; exit 1 ;; esac
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "v$version is published already"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.new
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - if: steps.version.outputs.new
+        run: |
+          pnpm install --frozen-lockfile
+          ./deploy.sh
+          (cd deploy && zip -qr ../CopyDeck.zip CopyDeck)
+      - if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gh release create "v$VERSION" CopyDeck.zip --prerelease --target "$GITHUB_SHA" \
+            --title "CopyDeck $VERSION (test version)" --notes-file .github/test-release.md
