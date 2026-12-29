@@ -10,6 +10,7 @@ import {
   type LutrisLibraryGame,
 } from "../utils/backendApi";
 import { getCollectionNames } from "./collections";
+import { t } from "./i18n";
 import { refreshUnavailable } from "./unavailableGames";
 
 // Copying whole folders of Lutris games: the settings, and what follows from them.
@@ -90,7 +91,9 @@ export async function getLutrisGames(): Promise<LutrisLibraryGame[]> {
 
 /** All connected drives. The backend's get_drives only knows the ones with a Steam library. */
 export async function getConnectedDrives(): Promise<Drive[]> {
-  return (await getAllDrives()).filter((drive) => drive.path);
+  return (await getAllDrives())
+    .filter((drive) => drive.path)
+    .map((drive) => ({ ...drive, label: drive.is_internal ? t(drive.label) : drive.label }));
 }
 
 let lutrisAppids = new Set<string>();

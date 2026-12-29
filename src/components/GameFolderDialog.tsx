@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from "react";
 import { COPYDECK_BROWSER_ROUTE } from "../constants";
 import { getCollectionNames } from "../lib/collections";
 import { collectionFolder, driveFolders } from "../lib/gameFolders";
+import { t, tm } from "../lib/i18n";
 import { forceRefresh } from "../lib/jobNotifier";
 import {
   getCollectionFolders,
@@ -76,7 +77,6 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
   const single = games.length === 1 && action !== "sort";
-  const verb = { copy: "Copy", move: "Move", sort: "Sort" }[action];
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
   const requests = games.filter((g) => choices[g.key].collection !== null).map((g) => request(g.key));
@@ -129,10 +129,10 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
       </MenuItem>
     );
     showContextMenu(
-      <Menu label={`Collection folder for ${game.name}`} cancelText="Back">
+      <Menu label={t("Collection folder for {name}", { name: game.name })} cancelText={t("Back")}>
         {own.map(item)}
         {existing.filter((name) => !known.has(name.toLowerCase())).map(item)}
-        <MenuItem onSelected={() => change(game.key, { collection: "" })}>No collection folder</MenuItem>
+        <MenuItem onSelected={() => change(game.key, { collection: "" })}>{t("No collection folder")}</MenuItem>
       </Menu>,
       window,
     );
@@ -141,7 +141,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const chooseFolder = (game: LutrisLibraryGame) => {
     const browse = () => {
       closeModal?.();
-      browseForFolder(game.folder || "/", `Choose the folder that holds all of ${game.name}`, (folder) =>
+      browseForFolder(game.folder || "/", t("Choose the folder that holds all of {name}", { name: game.name }), (folder) =>
         showGameFolderDialog({
           drive, games, action, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
         }),
@@ -149,9 +149,9 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     };
     if (!game.folder) return browse();
     showContextMenu(
-      <Menu label={`Game folder of ${game.name}`} cancelText="Back">
-        <MenuItem onSelected={() => change(game.key, { folder: game.folder })}>Use {game.folder}</MenuItem>
-        <MenuItem onSelected={browse}>Choose another folder…</MenuItem>
+      <Menu label={t("Game folder of {name}", { name: game.name })} cancelText={t("Back")}>
+        <MenuItem onSelected={() => change(game.key, { folder: game.folder })}>{t("Use {folder}", { folder: game.folder })}</MenuItem>
+        <MenuItem onSelected={browse}>{t("Choose another folder…")}</MenuItem>
       </Menu>,
       window,
     );
@@ -171,7 +171,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
       const result = await queueGameFolders(drive.path, chosen, action === "move");
       if (!result.success) throw new Error(result.error);
       closeModal?.();
-      toaster.toast({ title: "Queued", body: ticked.length === 1 ? ticked[0].name : `${ticked.length} games` });
+      toaster.toast({ title: t("Queued"), body: ticked.length === 1 ? ticked[0].name : t("{count} games", { count: ticked.length }) });
       forceRefresh();
     } catch (e: any) {
       setError(String(e?.message ?? e));
@@ -185,7 +185,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     const folder = entry?.folder || choice.folder || game.folder;
     const undecided = choice.collection === null;
     const problem = undecided
-      ? "It isn't clear which collection folder this game belongs in."
+      ? t("It isn't clear which collection folder this game belongs in.")
       : isUnclear(game) ? game.problem
       : entry?.state === "blocked" || entry?.state === "there" || (entry?.state === "exists" && !single) ? entry.reason : "";
     const size = entry && sizes[sizeKey(entry)]?.size;
@@ -205,24 +205,24 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
               {!single && game.name}
               {size ? <span style={{ color: "#888", fontSize: 12 }}>{single ? "" : " · "}{formatSize(size)}</span> : null}
             </div>
-            {folder && <div style={{ color: "#aaa" }}>From: {folder}</div>}
-            {entry?.destination && !undecided && <div style={{ color: "#80cbc4" }}>To: {entry.destination}</div>}
-            {entry?.state === "resume" && <div style={{ color: "#aaa" }}>Continues where it was interrupted.</div>}
+            {folder && <div style={{ color: "#aaa" }}>{t("From: {path}", { path: folder })}</div>}
+            {entry?.destination && !undecided && <div style={{ color: "#80cbc4" }}>{t("To: {path}", { path: entry.destination })}</div>}
+            {entry?.state === "resume" && <div style={{ color: "#aaa" }}>{t("Continues where it was interrupted.")}</div>}
             {overwrite && (
-              <div style={{ color: "#ffb74d" }}>This folder already exists. Overwrite deletes it completely first.</div>
+              <div style={{ color: "#ffb74d" }}>{t("This folder already exists. Overwrite deletes it completely first.")}</div>
             )}
-            {problem && <div style={{ color: "#ffb74d" }}>{problem}</div>}
+            {problem && <div style={{ color: "#ffb74d" }}>{tm(problem)}</div>}
           </div>
         </Focusable>
         <Focusable style={{ display: "flex", gap: 8, marginTop: 4, marginLeft: single ? 0 : 26 }}>
           {driveFolders(drive).collections && (undecided || collectionFolder(drive, game) === null) && (
             <DialogButton style={smallButton} onClick={() => chooseCollection(game)}>
-              {undecided ? "Choose collection…" : `Collection: ${choice.collection || "none"}`}
+              {undecided ? t("Choose collection…") : choice.collection ? t("Collection: {name}", { name: choice.collection }) : t("Collection: none")}
             </DialogButton>
           )}
           {game.problem && (
             <DialogButton style={smallButton} onClick={() => chooseFolder(game)}>
-              {choice.folder ? "Change folder…" : "Choose folder…"}
+              {choice.folder ? t("Change folder…") : t("Choose folder…")}
             </DialogButton>
           )}
         </Focusable>
@@ -235,29 +235,45 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const done = games.filter(isDone).length;
 
   const summary = () => {
-    if (error) return error;
-    if (starting && action === "sort") return "Sorting…";
-    if (requests.length > 0 && !plan) return "Checking…";
+    if (error) return tm(error);
+    if (starting && action === "sort") return t("Sorting…");
+    if (requests.length > 0 && !plan) return t("Checking…");
     if (action === "sort") {
-      return done > 0 ? `${done} ${done === 1 ? "game is" : "games are"} in the right folder already.` : "";
+      if (done === 0) return "";
+      return done === 1
+        ? t("1 game is in the right folder already.")
+        : t("{count} games are in the right folder already.", { count: done });
     }
     if (ticked.length === 0) return "";
-    if (!measured) return "Measuring the size…";
-    const space = `${formatSize(needed)} needed, ${formatSize(plan?.free ?? 0)} free on ${drive.label}.`;
-    return fits ? space : `Not enough space: ${space}`;
+    if (!measured) return t("Measuring the size…");
+    const space = { needed: formatSize(needed), free: formatSize(plan?.free ?? 0), drive: drive.label };
+    return fits
+      ? t("{needed} needed, {free} free on {drive}.", space)
+      : t("Not enough space: {needed} needed, {free} free on {drive}.", space);
+  };
+
+  const title = () => {
+    const values = { name: games[0].name, drive: drive.label };
+    if (action === "sort") return t("Sort games on {drive} into collection folders", values);
+    if (action === "move") return t(single ? "Move {name} to {drive}" : "Move games to {drive}", values);
+    return t(single ? "Copy {name} to {drive}" : "Copy games to {drive}", values);
+  };
+
+  const startLabel = () => {
+    if (overwrite) return t("Overwrite");
+    if (single) return t(action === "move" ? "Move" : "Copy");
+    return t({ copy: "Copy {count}", move: "Move {count}", sort: "Sort {count}" }[action], { count: ticked.length });
   };
 
   return (
     <ModalRoot onCancel={closeModal}>
       <DialogBody>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-          {action === "sort"
-            ? `Sort games on ${drive.label} into collection folders`
-            : `${verb} ${single ? games[0].name : "games"} to ${drive.label}`}
+          {title()}
         </div>
         {action === "move" && (
           <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>
-            The original is removed once the copy is complete and Lutris uses it.
+            {t("The original is removed once the copy is complete and Lutris uses it.")}
           </div>
         )}
         <div style={{ maxHeight: "50vh", overflowY: "auto" }}>{games.filter((g) => !isDone(g)).map(row)}</div>
@@ -266,9 +282,9 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
       <DialogFooter>
         <Focusable flow-children="right" style={{ display: "flex", gap: 8 }}>
           <DialogButton onClick={start} disabled={starting || ticked.length === 0 || !measured || !fits}>
-            {overwrite ? "Overwrite" : single ? verb : `${verb} ${ticked.length}`}
+            {startLabel()}
           </DialogButton>
-          <DialogButton onClick={() => closeModal?.()}>Cancel</DialogButton>
+          <DialogButton onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
         </Focusable>
       </DialogFooter>
     </ModalRoot>
@@ -283,19 +299,19 @@ const SortResult = ({ sorted, failed, closeModal }: {
   <ModalRoot onCancel={closeModal}>
     <DialogBody>
       <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-        {sorted} {sorted === 1 ? "game" : "games"} sorted
+        {sorted === 1 ? t("1 game sorted") : t("{count} games sorted", { count: sorted })}
       </div>
       {failed.length > 0 && (
         <div style={{ fontSize: 13, maxHeight: "50vh", overflowY: "auto" }}>
-          These stay where they are:
+          {t("These stay where they are:")}
           {failed.map((f, i) => (
-            <div key={i} style={{ marginTop: 6 }}>{f.name}: <span style={{ color: "#ffb74d" }}>{f.reason}</span></div>
+            <div key={i} style={{ marginTop: 6 }}>{f.name}: <span style={{ color: "#ffb74d" }}>{tm(f.reason)}</span></div>
           ))}
         </div>
       )}
     </DialogBody>
     <DialogFooter>
-      <DialogButton onClick={() => closeModal?.()}>Close</DialogButton>
+      <DialogButton onClick={() => closeModal?.()}>{t("Close")}</DialogButton>
     </DialogFooter>
   </ModalRoot>
 );

@@ -3,6 +3,7 @@ import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { driveOf, getConnectedDrives, getLutrisGames, useGameFolderSettings } from "../lib/gameFolders";
 import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
+import { t } from "../lib/i18n";
 import { formatStorageGb } from "../utils/formatStorage";
 import { showGameFolderDialog } from "./GameFolderDialog";
 
@@ -22,7 +23,7 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
       setDrives(connected);
     };
     const reload = () => {
-      load().catch((e) => toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` }));
+      load().catch((e) => toaster.toast({ title: "CopyDeck", body: t("Could not read the Lutris games: {error}", { error: String(e) }) }));
     };
     reload();
     addEventListener("lutris_paths_changed", reload);
@@ -47,11 +48,11 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
       showGameFolderDialog({ drive, games: chosen.filter((g) => placeOf(g) !== drive), action });
     };
     showContextMenu(
-      <Menu label={action === "move" ? "Move to drive..." : "Copy to drive..."} cancelText="Back">
+      <Menu label={action === "move" ? t("Move to drive...") : t("Copy to drive...")} cancelText={t("Back")}>
         {targets.map((drive) => (
           <MenuItem key={drive.path} onSelected={() => start(drive)}>
             {drive.label}
-            <span style={{ color: "#888", marginLeft: 16 }}>{formatStorageGb(drive.free_gb)} free</span>
+            <span style={{ color: "#888", marginLeft: 16 }}>{t("{size} free", { size: formatStorageGb(drive.free_gb) })}</span>
           </MenuItem>
         ))}
       </Menu>,
@@ -62,7 +63,7 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
   const groups = [...drives, undefined]
     .map((drive) => ({
       key: drive?.path ?? "",
-      label: drive?.label ?? "Drive not connected, or folder unknown",
+      label: drive?.label ?? t("Drive not connected, or folder unknown"),
       reachable: !!drive,
       games: games.filter((g) => placeOf(g) === drive),
     }))
@@ -77,15 +78,15 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
   return (
     <div style={{ marginTop: 12 }}>
       <div style={{ fontSize: 11, fontWeight: 600, color: "#888", marginBottom: 6, textTransform: "uppercase", letterSpacing: "0.05em" }}>
-        Lutris games
+        {t("Lutris games")}
       </div>
       <Focusable flow-children="right" style={{ display: "flex", gap: 8, marginBottom: 8 }}>
         <DialogButton className="cdeck-btn-copy" style={{ flex: 1 }} disabled={targets.length === 0} onClick={() => pickDrive("copy")}>
-          Copy to Drive{count}
+          {t("Copy to Drive")}{count}
         </DialogButton>
         {offerMove && (
           <DialogButton className="cdeck-btn-copy" style={{ flex: 1 }} disabled={targets.length === 0} onClick={() => pickDrive("move")}>
-            Move to Drive{count}
+            {t("Move to Drive")}{count}
           </DialogButton>
         )}
       </Focusable>
@@ -110,12 +111,12 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
               <span style={{ width: 16, fontSize: 10, color: "#aaa" }}>{isExpanded ? "▼" : "▶"}</span>
               <span style={{ flex: 1, fontWeight: 500 }}>{group.label}</span>
               <span style={{ fontSize: 11, color: "#666" }}>
-                {search ? `${shown.length}/` : ""}{group.games.length} games
+                {t("{count} games", { count: `${search ? `${shown.length}/` : ""}${group.games.length}` })}
               </span>
             </Focusable>
             {isExpanded && group.reachable && shown.length > 1 && (
               <Focusable className="cdeck-row" style={{ ...row, fontSize: 12, color: "#aaa" }} onActivate={selectAll} onCancel={onCancel} noFocusRing={false}>
-                {allSelected ? "Select none" : "Select all"}
+                {allSelected ? t("Select none") : t("Select all")}
               </Focusable>
             )}
             {isExpanded && shown.map((game) => {

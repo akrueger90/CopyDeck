@@ -13,6 +13,7 @@ import {
 import { routerHook } from "@decky/api";
 import { useEffect } from "react";
 import { appidFromGameId } from "../lib/gameId";
+import { t } from "../lib/i18n";
 import { isMoving } from "../lib/movingGames";
 import {
   changeUnavailableSettings,
@@ -30,7 +31,7 @@ const NOTICE_KEY = "copydeck-unavailable";
 
 const LaunchBlockedModal = ({ appid, gameId, closeModal }: { appid: number; gameId: string; closeModal?: () => void }) => {
   const blocked = useIsUnavailable(appid);
-  const name = (window as any).appStore?.GetAppOverviewByAppID?.(appid)?.display_name ?? "This game";
+  const name = (window as any).appStore?.GetAppOverviewByAppID?.(appid)?.display_name ?? t("This game");
   const play = () => {
     closeModal?.();
     (window as any).SteamClient?.Apps?.RunGame?.(gameId, "", -1, 100);
@@ -39,18 +40,18 @@ const LaunchBlockedModal = ({ appid, gameId, closeModal }: { appid: number; game
     <ModalRoot onCancel={closeModal}>
       <DialogBody>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
-          {blocked ? `${name} can't be started right now` : `${name} is ready`}
+          {blocked ? t("{name} can't be started right now", { name }) : t("{name} is ready", { name })}
         </div>
         <div style={{ fontSize: 14 }}>
           {blocked
-            ? "The game's files can't be reached. Connect the drive they are on and try again."
-            : "The game's files can be reached again."}
+            ? t("The game's files can't be reached. Connect the drive they are on and try again.")
+            : t("The game's files can be reached again.")}
         </div>
       </DialogBody>
       <DialogFooter>
         <Focusable style={{ display: "flex", gap: 8 }}>
-          {!blocked && <DialogButton onClick={play}>Play</DialogButton>}
-          <DialogButton onClick={() => closeModal?.()}>Close</DialogButton>
+          {!blocked && <DialogButton onClick={play}>{t("Play")}</DialogButton>}
+          <DialogButton onClick={() => closeModal?.()}>{t("Close")}</DialogButton>
         </Focusable>
       </DialogFooter>
     </ModalRoot>
@@ -60,11 +61,11 @@ const LaunchBlockedModal = ({ appid, gameId, closeModal }: { appid: number; game
 const MovingModal = ({ closeModal }: { closeModal?: () => void }) => (
   <ModalRoot onCancel={closeModal}>
     <DialogBody>
-      <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>This game is being moved</div>
-      <div style={{ fontSize: 14 }}>It can be started once CopyDeck is done. The CopyDeck panel shows how far it is.</div>
+      <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>{t("This game is being moved")}</div>
+      <div style={{ fontSize: 14 }}>{t("It can be started once CopyDeck is done. The CopyDeck panel shows how far it is.")}</div>
     </DialogBody>
     <DialogFooter>
-      <DialogButton onClick={() => closeModal?.()}>Close</DialogButton>
+      <DialogButton onClick={() => closeModal?.()}>{t("Close")}</DialogButton>
     </DialogFooter>
   </ModalRoot>
 );
@@ -97,7 +98,7 @@ const UnavailableNotice = ({ appid }: { appid: number }) => {
   if (!blocked) return null;
   return (
     <div style={{ padding: "10px 2.8vw", background: "#5c3a12", color: "#fff", fontSize: 14 }}>
-      <b>Can't be started right now.</b> The game's files can't be reached.
+      <b>{t("Can't be started right now.")}</b> {t("The game's files can't be reached.")}
     </div>
   );
 };
@@ -140,15 +141,15 @@ export const UnavailableGameSettings = () => {
   return (
     <>
       <SettingToggle
-        label="Check if Lutris Games Can Start"
-        description="When on, a Lutris game whose files can't be reached, for example because its drive isn't connected, shows a notice on its page and can't be started."
+        label={t("Check if Lutris Games Can Start")}
+        description={t("When on, a Lutris game whose files can't be reached, for example because its drive isn't connected, shows a notice on its page and can't be started.")}
         value={check}
         onChange={(v) => changeUnavailableSettings({ check: v })}
       />
       {check && (
         <SettingToggle
-          label="Mark Covers Too"
-          description="When on, the covers of these games get a small mark. A Steam update can break this part."
+          label={t("Mark Covers Too")}
+          description={t("When on, the covers of these games get a small mark. A Steam update can break this part.")}
           value={markCovers}
           onChange={(v) => changeUnavailableSettings({ markCovers: v })}
         />

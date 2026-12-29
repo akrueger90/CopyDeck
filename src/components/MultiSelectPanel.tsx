@@ -36,6 +36,7 @@ import {
   type Drive,
 } from "../utils/backendApi";
 import { useGameFolderSettings } from "../lib/gameFolders";
+import { t } from "../lib/i18n";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
 import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames } from "./GameFolders";
@@ -278,10 +279,10 @@ export function MultiSelectPanel() {
     const firstName = jobs[0]?.name ?? "Game";
     setTimeout(() => {
       if (jobs.length === 1) {
-        toaster.toast({ title: "Queued", body: firstName });
+        toaster.toast({ title: t("Queued"), body: firstName });
       } else {
         toaster.toast({
-          title: "Queued",
+          title: t("Queued"),
           body: `${firstName} + ${jobs.length - 1} others`,
         });
       }
@@ -349,21 +350,21 @@ export function MultiSelectPanel() {
     const allDrives = await getAllDrives().catch(() => drives);
     const external = allDrives.filter((d) => !d.is_internal);
     if (external.length === 0) {
-      toaster.toast({ title: "No drives", body: "No external drives to eject." });
+      toaster.toast({ title: t("No drives"), body: t("No external drives to eject.") });
       return;
     }
     showContextMenu(
-      <Menu label="Eject Drive" cancelText="Back">
+      <Menu label={t("Eject Drive")} cancelText={t("Back")}>
         {external.map((drive) => (
           <MenuItem
             key={drive.path}
             onSelected={async () => {
               const res = await ejectDrive(drive.path);
               if (res.success) {
-                toaster.toast({ title: "Ejected", body: drive.label });
+                toaster.toast({ title: t("Ejected"), body: drive.label });
                 load();
               } else {
-                toaster.toast({ title: "Eject failed", body: res.error ?? drive.label });
+                toaster.toast({ title: t("Eject failed"), body: res.error ?? drive.label });
               }
             }}
           >
@@ -389,7 +390,7 @@ export function MultiSelectPanel() {
             onClick={() => Navigation.Navigate(COPYDECK_BROWSER_ROUTE)}
             disabled={drives.length === 0}
           >
-            Browse Files
+            {t("Browse Files")}
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -398,7 +399,7 @@ export function MultiSelectPanel() {
             onClick={openGamesMenu}
             disabled={games.length === 0 && !gameFolders.enabled}
           >
-            Select Games
+            {t("Select Games")}
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
@@ -407,11 +408,11 @@ export function MultiSelectPanel() {
             onClick={ejectMenu}
             disabled={drives.filter((d) => !d.is_internal).length === 0}
           >
-            Eject Drive
+            {t("Eject Drive")}
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Toggles">
+      <PanelSection title={t("Toggles")}>
         <PanelSectionRow>
           <Focusable>
             <DialogButton
@@ -429,7 +430,7 @@ export function MultiSelectPanel() {
         {!settingsCollapsed && <>
           <div style={{ marginTop: 8 }} />
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Context Menu</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Context Menu")}</span>}>
               <Focusable>
                 <DialogButton
                   style={{ padding: "2px 8px", minWidth: 0, fontSize: 11 }}
@@ -442,7 +443,7 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           {!contextMenuCollapsed && <>
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Show Copy</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Show Copy")}</span>}>
               <Focusable>
                 <Toggle
                   value={copyInMenu}
@@ -457,7 +458,7 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           {lutrisSupport && <MoveMenuToggle />}
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Show Uninstall</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Show Uninstall")}</span>}>
               <Focusable>
                 <Toggle
                   value={uninstallInMenu}
@@ -471,7 +472,7 @@ export function MultiSelectPanel() {
             </Field>
           </PanelSectionRow>
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Show Browse</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Show Browse")}</span>}>
               <Focusable>
                 <Toggle
                   value={browseInMenu}
@@ -485,7 +486,7 @@ export function MultiSelectPanel() {
             </Field>
           </PanelSectionRow>
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Show Set Target</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Show Set Target")}</span>}>
               <Focusable>
                 <Toggle
                   value={setTargetInMenu}
@@ -499,7 +500,7 @@ export function MultiSelectPanel() {
             </Field>
           </PanelSectionRow>
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Group in Sub Menu</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Group in Sub Menu")}</span>}>
               <Focusable>
                 <Toggle
                   value={subMenuInMenu}
@@ -514,7 +515,7 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           </>}
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Copy Settings</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Copy Settings")}</span>}>
               <Focusable>
                 <DialogButton
                   style={{ padding: "2px 8px", minWidth: 0, fontSize: 11 }}
@@ -532,8 +533,8 @@ export function MultiSelectPanel() {
           {!copySettingsCollapsed && <>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Workshop Detection (Copy)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, workshop content is included when copying Steam games.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Workshop Detection (Copy)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, workshop content is included when copying Steam games.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -549,8 +550,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Compatdata Detection (Copy)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, compatdata (Proton prefix) is included when copying Steam games.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Compatdata Detection (Copy)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, compatdata (Proton prefix) is included when copying Steam games.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -566,8 +567,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Compatdata Detection (Non-Steam Copy)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, detects and copies the Proton prefix (compatdata) when copying non-Steam games.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Compatdata Detection (Non-Steam Copy)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, detects and copies the Proton prefix (compatdata) when copying non-Steam games.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -583,8 +584,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Auto Set Target (Non-Steam Copy)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, the shortcut exe path is automatically updated after a non-Steam game copy completes.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Auto Set Target (Non-Steam Copy)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, the shortcut exe path is automatically updated after a non-Steam game copy completes.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -600,8 +601,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Ask Keep/Remove Partial on Cancel</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, Cancel and Cancel All ask whether to keep or delete the partial destination. When off, cancel just stops and leaves files (old behaviour).</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Ask Keep/Remove Partial on Cancel")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, Cancel and Cancel All ask whether to keep or delete the partial destination. When off, cancel just stops and leaves files (old behaviour).")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -617,8 +618,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Destination Subdirectory Fallback (Copy)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, Copy will search the destination subfolder across all drives if the game can't be found in any scan location.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Destination Subdirectory Fallback (Copy)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, Copy will search the destination subfolder across all drives if the game can't be found in any scan location.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -634,8 +635,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Size on Drive Selector</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, the Copy To drive menu shows the real game folder size (fills in after a quick scan).</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Size on Drive Selector")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, the Copy To drive menu shows the real game folder size (fills in after a quick scan).")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -651,8 +652,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Sort Completed List Alphabetically</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, completed copies are A–Z. When off, they stay in the order they finished.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Sort Completed List Alphabetically")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, completed copies are A–Z. When off, they stay in the order they finished.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -668,8 +669,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Sort Queue List Alphabetically</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, queued copies are A–Z. When off, they stay in the order they were added.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Sort Queue List Alphabetically")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, queued copies are A–Z. When off, they stay in the order they were added.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -685,7 +686,7 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           </>}
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Other Settings</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Other Settings")}</span>}>
               <Focusable>
                 <DialogButton
                   style={{ padding: "2px 8px", minWidth: 0, fontSize: 11 }}
@@ -703,8 +704,8 @@ export function MultiSelectPanel() {
           {!otherSettingsCollapsed && <>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Remember Browse Location</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, Browse Files keeps your tab and folder until Steam or Plugin Loader restarts. When off, it resets each time you open it.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Remember Browse Location")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, Browse Files keeps your tab and folder until Steam or Plugin Loader restarts. When off, it resets each time you open it.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -721,8 +722,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Destination Subdirectory Fallback (Browse &amp; Set Target)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, Browse and Set Target will search the destination subfolder across all drives if the game's path can't be found.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Destination Subdirectory Fallback (Browse & Set Target)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, Browse and Set Target will search the destination subfolder across all drives if the game's path can't be found.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -738,8 +739,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Destination Subdirectory Fallback (Uninstall)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, Uninstall will search the destination subfolder across all drives if the game can't be found in any scan location.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Destination Subdirectory Fallback (Uninstall)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, Uninstall will search the destination subfolder across all drives if the game can't be found in any scan location.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -755,8 +756,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Enable Lutris Support</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, enables Lutris game detection for Copy, Browse, Set Target, and Uninstall — allowing CopyDeck to read Lutris metadata, copy Wine prefixes, and update Lutris paths after a move. Turn off if you don't use Lutris.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Enable Lutris Support")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, enables Lutris game detection for Copy, Browse, Set Target, and Uninstall — allowing CopyDeck to read Lutris metadata, copy Wine prefixes, and update Lutris paths after a move. Turn off if you don't use Lutris.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -772,8 +773,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Automatically Skip Game Folder (Roms)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, the game shortcut folder is automatically moved to Skipped in the copy modal when a ROM is detected — so only the ROM is copied by default.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Automatically Skip Game Folder (Roms)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, the game shortcut folder is automatically moved to Skipped in the copy modal when a ROM is detected — so only the ROM is copied by default.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -789,8 +790,8 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Launch Path Detection (Roms)</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>When on, detects rom files linked in non-Steam launch options and offers to copy them alongside the game.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Launch Path Detection (Roms)")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("When on, detects rom files linked in non-Steam launch options and offers to copy them alongside the game.")}</span>}
             >
               <Focusable>
                 <Toggle
@@ -807,8 +808,8 @@ export function MultiSelectPanel() {
           {romDetectEnabled && (
             <PanelSectionRow>
               <SliderField
-                label="Rom Scan Depth"
-                description="How many folder levels deep to search for a rom when its path can't be found directly. 0 = scan location root only."
+                label={t("Rom Scan Depth")}
+                description={t("How many folder levels deep to search for a rom when its path can't be found directly. 0 = scan location root only.")}
                 value={romScanDepth}
                 min={0}
                 max={4}
@@ -833,7 +834,7 @@ export function MultiSelectPanel() {
         </>}
       </PanelSection>
 
-      <PanelSection title="Non-Steam">
+      <PanelSection title={t("Non-Steam")}>
         <PanelSectionRow>
           <Focusable>
             <DialogButton
@@ -851,7 +852,7 @@ export function MultiSelectPanel() {
         {!nonSteamCollapsed && <>
           <div style={{ marginTop: 8 }} />
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Game Destination</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Game Destination")}</span>}>
               <Focusable>
                 <DialogButton
                   style={{ padding: "2px 8px", minWidth: 0, fontSize: 11 }}
@@ -870,8 +871,8 @@ export function MultiSelectPanel() {
           {!gameDestCollapsed && <>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Destination Subfolder</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>Folder appended to drive root when copying non-Steam games.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Destination Subfolder")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("Folder appended to drive root when copying non-Steam games.")}</span>}
             />
           </PanelSectionRow>
           <PanelSectionRow>
@@ -883,10 +884,10 @@ export function MultiSelectPanel() {
                     const [val, setVal] = (useState as any)(nonSteamDest);
                     return (
                       <ConfirmModal
-                        strTitle="Set Destination Subfolder"
-                        strDescription="Enter the subfolder path (no leading slash). Appended to the drive root."
-                        strOKButtonText="Save"
-                        strCancelButtonText="Cancel"
+                        strTitle={t("Set Destination Subfolder")}
+                        strDescription={t("Enter the subfolder path (no leading slash). Appended to the drive root.")}
+                        strOKButtonText={t("Save")}
+                        strCancelButtonText={t("Cancel")}
                         onOK={async () => { await saveNonSteamDest(val); closeModal?.(); }}
                         onCancel={() => closeModal?.()}
                       >
@@ -898,7 +899,7 @@ export function MultiSelectPanel() {
                         />
                         {val === "" && (
                           <DialogButton style={{ marginTop: 8, padding: "4px 12px", fontSize: 12 }} onClick={() => setVal("Games/NonSteam")}>
-                            Use Default (Games/NonSteam)
+                            {t("Use Default (Games/NonSteam)")}
                           </DialogButton>
                         )}
                       </ConfirmModal>
@@ -907,21 +908,21 @@ export function MultiSelectPanel() {
                   showModal(<PathModal />, window);
                 }}
               >
-                {nonSteamDest || "(drive root)"}
+                {nonSteamDest || t("(drive root)")}
               </DialogButton>
             </Focusable>
           </PanelSectionRow>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Tagged Destinations</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>Route files by tag. If the source path (target, start dir, or launch option) contains the tag name, those files mirror to that tag's destination subfolder instead of the default. Useful for: keeping NonSteam and Rom folders separate on the destination drive.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Tagged Destinations")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("Route files by tag. If the source path (target, start dir, or launch option) contains the tag name, those files mirror to that tag's destination subfolder instead of the default. Useful for: keeping NonSteam and Rom folders separate on the destination drive.")}</span>}
             />
           </PanelSectionRow>
           {nonSteamDestSlots.length > 1 && (
             <PanelSectionRow>
               <Focusable>
                 <DialogButton style={{ width: "100%", padding: "4px 10px", fontSize: 12 }} onClick={() => setReorderingSlots(v => !v)}>
-                  {reorderingSlots ? "✓ Done Reordering" : "⇅ Reorder Tags"}
+                  {reorderingSlots ? t("✓ Done Reordering") : t("⇅ Reorder Tags")}
                 </DialogButton>
               </Focusable>
             </PanelSectionRow>
@@ -960,23 +961,23 @@ export function MultiSelectPanel() {
                         const [sub, setSub] = (useState as any)(slot.subfolder ?? "");
                         return (
                           <ConfirmModal
-                            strTitle="Edit Path Tag"
-                            strOKButtonText="Save"
-                            strCancelButtonText="Cancel"
+                            strTitle={t("Edit Path Tag")}
+                            strOKButtonText={t("Save")}
+                            strCancelButtonText={t("Cancel")}
                             onOK={async () => {
-                              const t = tag.trim();
+                              const name = tag.trim();
                               const s = sub.trim().replace(/^\//, "").replace(/\/$/, "");
-                              if (!t) { closeModal?.(); return; }
+                              if (!name) { closeModal?.(); return; }
                               const updated = [...nonSteamDestSlots];
-                              updated[i] = { tag: t, subfolder: s };
+                              updated[i] = { tag: name, subfolder: s };
                               await saveNonSteamDestSlots(updated);
                               closeModal?.();
                             }}
                             onCancel={() => closeModal?.()}
                           >
-                            <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>Single Tag — word found in Target, Start In, or Launch Option:</div>
+                            <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>{t("Single Tag — word found in Target, Start In, or Launch Option:")}</div>
                             <TextField autoFocus value={tag} onChange={(e: any) => setTag(e.target.value)} style={{ width: "100%", fontSize: 13, fontFamily: "monospace" }} />
-                            <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>Destination subfolder (blank = drive root):</div>
+                            <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>{t("Destination subfolder (blank = drive root):")}</div>
                             <TextField value={sub} onChange={(e: any) => setSub(e.target.value)} style={{ width: "100%", fontSize: 13, fontFamily: "monospace" }} />
                           </ConfirmModal>
                         );
@@ -984,7 +985,7 @@ export function MultiSelectPanel() {
                       showModal(<EditModal />, window);
                     }}
                   >
-                    {slot.subfolder || "(drive root)"}
+                    {slot.subfolder || t("(drive root)")}
                   </DialogButton>
                   <DialogButton
                     style={{ padding: "2px 4px", minWidth: 0, maxWidth: 28, width: 28, flexShrink: 0, fontSize: 10 }}
@@ -1008,25 +1009,25 @@ export function MultiSelectPanel() {
                     const [sub, setSub] = (useState as any)("");
                     return (
                       <ConfirmModal
-                        strTitle="Add Path Tag"
-                        strOKButtonText="Add"
-                        strCancelButtonText="Cancel"
+                        strTitle={t("Add Path Tag")}
+                        strOKButtonText={t("Add")}
+                        strCancelButtonText={t("Cancel")}
                         onOK={async () => {
-                          const t = tag.trim();
+                          const name = tag.trim();
                           const s = sub.trim().replace(/^\//, "").replace(/\/$/, "");
-                          if (!t) { closeModal?.(); return; }
-                          if (nonSteamDestSlots.some(sl => sl.tag === t)) {
-                            toaster.toast({ title: "Tag already exists", body: t });
+                          if (!name) { closeModal?.(); return; }
+                          if (nonSteamDestSlots.some(sl => sl.tag === name)) {
+                            toaster.toast({ title: t("Tag already exists"), body: name });
                             return;
                           }
-                          await saveNonSteamDestSlots([...nonSteamDestSlots, { tag: t, subfolder: s }]);
+                          await saveNonSteamDestSlots([...nonSteamDestSlots, { tag: name, subfolder: s }]);
                           closeModal?.();
                         }}
                         onCancel={() => closeModal?.()}
                       >
-                        <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>Single Tag — word found in Target, Start In, or Launch Option:</div>
+                        <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>{t("Single Tag — word found in Target, Start In, or Launch Option:")}</div>
                         <TextField autoFocus value={tag} onChange={(e: any) => setTag(e.target.value)} style={{ width: "100%", fontSize: 13, fontFamily: "monospace" }} />
-                        <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>Destination subfolder (blank = drive root):</div>
+                        <div style={{ fontSize: 12, color: "#aaa", marginTop: 8, marginBottom: 4 }}>{t("Destination subfolder (blank = drive root):")}</div>
                         <TextField value={sub} onChange={(e: any) => setSub(e.target.value)} style={{ width: "100%", fontSize: 13, fontFamily: "monospace" }} />
                       </ConfirmModal>
                     );
@@ -1034,14 +1035,14 @@ export function MultiSelectPanel() {
                   showModal(<AddSlotModal />, window);
                 }}
               >
-                + Tag
+                {t("+ Tag")}
               </DialogButton>
             </Focusable>
           </PanelSectionRow>
           </>}
           <div style={{ marginTop: 8 }} />
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Prefix Destination</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Prefix Destination")}</span>}>
               <Focusable>
                 <DialogButton
                   style={{ padding: "2px 8px", minWidth: 0, fontSize: 11 }}
@@ -1061,8 +1062,8 @@ export function MultiSelectPanel() {
           <div style={{ marginTop: 4 }} />
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Non-Steam Prefix Destination</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>Where non-Steam Proton prefixes (compatdata) are copied on external drives. Leave blank to use steamapps/compatdata on the drive root. Internal drives always follow the Steam library path and ignore this setting.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Non-Steam Prefix Destination")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("Where non-Steam Proton prefixes (compatdata) are copied on external drives. Leave blank to use steamapps/compatdata on the drive root. Internal drives always follow the Steam library path and ignore this setting.")}</span>}
             />
           </PanelSectionRow>
           <PanelSectionRow>
@@ -1074,10 +1075,10 @@ export function MultiSelectPanel() {
                     const [val, setVal] = (useState as any)(nonSteamPrefixDest);
                     return (
                       <ConfirmModal
-                        strTitle="Set Non-Steam Prefix Destination"
-                        strDescription="Path for non-Steam compatdata copies on external drives. Leave blank for [drive root]/steamapps/compatdata. Internal drives always use the Steam library path regardless of this setting."
-                        strOKButtonText="Save"
-                        strCancelButtonText="Cancel"
+                        strTitle={t("Set Non-Steam Prefix Destination")}
+                        strDescription={t("Path for non-Steam compatdata copies on external drives. Leave blank for [drive root]/steamapps/compatdata. Internal drives always use the Steam library path regardless of this setting.")}
+                        strOKButtonText={t("Save")}
+                        strCancelButtonText={t("Cancel")}
                         onOK={async () => { await saveNonSteamPrefixDest(val); closeModal?.(); }}
                         onCancel={() => closeModal?.()}
                       >
@@ -1101,8 +1102,8 @@ export function MultiSelectPanel() {
           {lutrisSupport && <>
           <PanelSectionRow>
             <Field
-              label={<span style={{ fontSize: 13 }}>Lutris Prefix Destination</span>}
-              description={<span style={{ fontSize: 11, color: "#888" }}>Where Lutris Wine prefixes are copied. Leave blank to default to ~/Prefixes.</span>}
+              label={<span style={{ fontSize: 13 }}>{t("Lutris Prefix Destination")}</span>}
+              description={<span style={{ fontSize: 11, color: "#888" }}>{t("Where Lutris Wine prefixes are copied. Leave blank to default to ~/Prefixes.")}</span>}
             />
           </PanelSectionRow>
           <PanelSectionRow>
@@ -1114,10 +1115,10 @@ export function MultiSelectPanel() {
                     const [val, setVal] = (useState as any)(lutrisPrefixDest);
                     return (
                       <ConfirmModal
-                        strTitle="Set Lutris Prefix Destination"
-                        strDescription="Full path for Lutris Wine prefix copies. Leave blank to use ~/Prefixes."
-                        strOKButtonText="Save"
-                        strCancelButtonText="Cancel"
+                        strTitle={t("Set Lutris Prefix Destination")}
+                        strDescription={t("Full path for Lutris Wine prefix copies. Leave blank to use ~/Prefixes.")}
+                        strOKButtonText={t("Save")}
+                        strCancelButtonText={t("Cancel")}
                         onOK={async () => { await saveLutrisPrefixDest(val); closeModal?.(); }}
                         onCancel={() => closeModal?.()}
                       >
@@ -1142,7 +1143,7 @@ export function MultiSelectPanel() {
           </>}
           <div style={{ marginTop: 8 }} />
           <PanelSectionRow>
-            <Field label={<span style={{ fontSize: 13 }}>Scan Locations</span>}>
+            <Field label={<span style={{ fontSize: 13 }}>{t("Scan Locations")}</span>}>
               <Focusable>
                 <DialogButton
                   style={{ padding: "2px 8px", minWidth: 0, fontSize: 11 }}
@@ -1162,13 +1163,13 @@ export function MultiSelectPanel() {
           {!scanLocationsCollapsed && <>
           <div style={{ marginTop: 4 }} />
           <PanelSectionRow>
-            <Field description={<span style={{ fontSize: 11, color: "#888" }}>Root folders where your non-Steam games live. Used to find games when their shortcut path is unavailable and to copy the whole game folder rather than just the subfolder the exe is in.</span>} />
+            <Field description={<span style={{ fontSize: 11, color: "#888" }}>{t("Root folders where your non-Steam games live. Used to find games when their shortcut path is unavailable and to copy the whole game folder rather than just the subfolder the exe is in.")}</span>} />
           </PanelSectionRow>
           {nonSteamLocations.length > 1 && (
             <PanelSectionRow>
               <Focusable>
                 <DialogButton style={{ width: "100%", padding: "4px 10px", fontSize: 12 }} onClick={() => setReorderingLocs(v => !v)}>
-                  {reorderingLocs ? "✓ Done Reordering" : "⇅ Reorder Locations"}
+                  {reorderingLocs ? t("✓ Done Reordering") : t("⇅ Reorder Locations")}
                 </DialogButton>
               </Focusable>
             </PanelSectionRow>
@@ -1205,16 +1206,16 @@ export function MultiSelectPanel() {
                       const valRef = (useRef as any)(loc);
                       return (
                         <ConfirmModal
-                          strTitle="Edit Scan Location"
-                          strDescription="Enter the full path to a folder containing non-Steam games:"
-                          strOKButtonText="Save"
-                          strCancelButtonText="Cancel"
+                          strTitle={t("Edit Scan Location")}
+                          strDescription={t("Enter the full path to a folder containing non-Steam games:")}
+                          strOKButtonText={t("Save")}
+                          strCancelButtonText={t("Cancel")}
                           onOK={async () => {
                             const trimmed = valRef.current.trim();
                             if (!trimmed) { closeModal?.(); return; }
                             const exists = await checkPathExists(trimmed);
                             if (!exists) {
-                              toaster.toast({ title: "Path not found", body: trimmed });
+                              toaster.toast({ title: t("Path not found"), body: trimmed });
                               return;
                             }
                             const updated = [...nonSteamLocations];
@@ -1238,7 +1239,7 @@ export function MultiSelectPanel() {
                               Navigation.Navigate(COPYDECK_BROWSER_ROUTE);
                             }}
                           >
-                            📁 Browse to folder…
+                            {t("📁 Browse to folder…")}
                           </DialogButton>
                         </ConfirmModal>
                       );
@@ -1269,25 +1270,25 @@ export function MultiSelectPanel() {
                     const valRef = (useRef as any)("");
                     return (
                       <ConfirmModal
-                        strTitle="Add Scan Location"
-                        strDescription="Enter the full path to a folder containing non-Steam games:"
-                        strOKButtonText="Add"
-                        strCancelButtonText="Cancel"
+                        strTitle={t("Add Scan Location")}
+                        strDescription={t("Enter the full path to a folder containing non-Steam games:")}
+                        strOKButtonText={t("Add")}
+                        strCancelButtonText={t("Cancel")}
                         onOK={async () => {
                           const trimmed = valRef.current.trim();
                           if (!trimmed) { closeModal?.(); return; }
                           const exists = await checkPathExists(trimmed);
                           if (!exists) {
-                            toaster.toast({ title: "Path not found", body: trimmed });
+                            toaster.toast({ title: t("Path not found"), body: trimmed });
                             return;
                           }
                           if (nonSteamLocations.includes(trimmed)) {
-                            toaster.toast({ title: "Already added", body: trimmed });
+                            toaster.toast({ title: t("Already added"), body: trimmed });
                             closeModal?.();
                             return;
                           }
                           await saveNonSteamLocations([...nonSteamLocations, trimmed]);
-                          toaster.toast({ title: "Location added", body: trimmed });
+                          toaster.toast({ title: t("Location added"), body: trimmed });
                           closeModal?.();
                         }}
                         onCancel={() => closeModal?.()}
@@ -1306,7 +1307,7 @@ export function MultiSelectPanel() {
                             Navigation.Navigate(COPYDECK_BROWSER_ROUTE);
                           }}
                         >
-                          📁 Browse to folder…
+                          {t("📁 Browse to folder…")}
                         </DialogButton>
                       </ConfirmModal>
                     );
@@ -1314,7 +1315,7 @@ export function MultiSelectPanel() {
                   showModal(<AddModal />, window);
                 }}
               >
-                + Scan Location
+                {t("+ Scan Location")}
               </DialogButton>
             </Focusable>
           </PanelSectionRow>
@@ -1324,7 +1325,7 @@ export function MultiSelectPanel() {
         </>}
       </PanelSection>
 
-      <PanelSection title="Copy Progress">
+      <PanelSection title={t("Copy Progress")}>
         <BatchProgressPanel />
       </PanelSection>
     </Focusable>
