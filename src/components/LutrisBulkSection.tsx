@@ -1,8 +1,8 @@
 import { DialogButton, Focusable, Menu, MenuItem, showContextMenu } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
-import { driveOf, getConnectedDrives, useGameFolderSettings } from "../lib/gameFolders";
-import { getLutrisLibrary, type Drive, type LutrisLibraryGame } from "../utils/backendApi";
+import { driveOf, getConnectedDrives, getLutrisGames, useGameFolderSettings } from "../lib/gameFolders";
+import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { showGameFolderDialog } from "./GameFolderDialog";
 
@@ -17,7 +17,7 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
   useEffect(() => {
     if (!enabled) return;
     const load = async () => {
-      const [library, connected] = await Promise.all([getLutrisLibrary(), getConnectedDrives()]);
+      const [library, connected] = await Promise.all([getLutrisGames(), getConnectedDrives()]);
       setGames(library.sort((a, b) => a.name.localeCompare(b.name)));
       setDrives(connected);
     };
