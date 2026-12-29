@@ -28,7 +28,7 @@ import {
 import { t } from "../lib/i18n";
 import { getCollectionNames } from "../lib/collections";
 import { cleanFolderName } from "../lib/folderNames";
-import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
+import { type Drive, type GameFolderAction, type LutrisLibraryGame } from "../utils/backendApi";
 import { showDriveMenu } from "./driveMenu";
 import { browseForFolder, showGameFolderDialog } from "./GameFolderDialog";
 import { SettingToggle } from "./SettingToggle";
@@ -39,7 +39,7 @@ import { SettingToggle } from "./SettingToggle";
  * Offer to copy or move the whole folder of a Lutris game.
  * Returns false if that doesn't apply, so that the usual copy menu is needed.
  */
-export async function offerGameFolders(appid: number, action: "copy" | "move"): Promise<boolean> {
+export async function offerGameFolders(appid: number, action: GameFolderAction): Promise<boolean> {
   if (!gameFolderSettings().enabled || (window as any).__copydeck_lutris_support === false) return false;
   const game = (await getLutrisGames()).find((g) => g.appids.includes(String(appid)));
   if (!game) return false;

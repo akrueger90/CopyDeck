@@ -162,7 +162,7 @@ def plan(plugin, drive, key, collection="", **request):
 def transfer(plugin, drive, key, collection="", move=False, **request):
     """Queue one game, run it to its end and return its progress entry."""
     main.Plugin._is_copying = True  # so that queueing doesn't start a thread
-    result = run(plugin.queue_game_folders(str(drive), [{"key": key, "collection": collection, **request}], move))
+    result = run(plugin.queue_game_folders(str(drive), [{"key": key, "collection": collection, **request}], "move" if move else "copy"))
     main.Plugin._is_copying = False
     if not result["success"]:
         return {"status": "refused", "error": result["error"]}

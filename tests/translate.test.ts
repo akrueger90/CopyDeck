@@ -44,7 +44,7 @@ test("every text in the frontend is translated", () => {
 });
 
 test("every reason from the backend for whole game folders is translated", () => {
-  const sources = ["main.py", ...["game_folders", "folder_moves", "lutris_config"].map((n) => `py_modules/${n}.py`)];
+  const sources = ["main.py", ...["folder_tasks", "game_folders", "folder_moves", "lutris_config"].map((n) => `py_modules/${n}.py`)];
   const pattern = /(?:FolderError\(|LutrisConfigError\(|"reason": |reason=|"problem": |problem = |return )f?"([A-Z{][^"]* [^"]*[.{}a-z)])"/g;
   let count = 0;
   for (const source of sources) {
