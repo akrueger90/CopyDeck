@@ -3649,7 +3649,7 @@ class Plugin:
         if os.path.isdir(folder):
             try:
                 if game_folders.leads_into(values, folder):
-                    raise FolderError("Lutris still uses it")
+                    raise FolderError("the settings in Lutris still lead into it")
                 copy.verify(destination)
             except FolderError as e:
                 decky.logger.warning(f"CopyDeck: leaving {folder} as it is after an interrupted move: {e}")
