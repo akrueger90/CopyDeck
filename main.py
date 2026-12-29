@@ -3657,14 +3657,14 @@ class Plugin:
         folder, destination = entry["folder"], entry["destination"]
         game = next(g for g in Plugin._lutris_library() if g["key"] == entry["key"])
         self._set_moving(game["appids"])
-        if folder_moves.is_in_use(folder):
-            raise FolderError("The game is running, or a program is using its folder.")
+        folder_moves.check_not_in_use(folder)
         record = {
             "action": "sort", "name": game["name"], "game": game, "base": base,
             "folder": folder, "destination": destination, "mount": folder_moves.mount_point(folder),
         }
         Plugin._journal().add(record)
         try:
+            folder_moves.keep_outside_links(folder)
             folder_moves.rename_folder(folder, destination)
             try:
                 folder_moves.retarget_links(destination, folder, destination)

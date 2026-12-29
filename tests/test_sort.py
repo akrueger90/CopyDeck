@@ -139,3 +139,20 @@ def test_rename_lost_by_a_power_cut(plugin, lutris, quest, home, monkeypatch):
 def test_not_while_copying(plugin, quest, home, monkeypatch):
     monkeypatch.setattr(main.Plugin, "_is_copying", True)
     assert not sort(plugin, home, (quest[0], "Couch"))["success"]
+
+
+def test_relative_links_out_of_the_folder_still_work(plugin, quest, home):
+    key, folder, _ = quest
+    write(home / "Shared" / "mods" / "mod")
+    (folder / "mods").symlink_to("../../Shared/mods")
+    sort(plugin, home, (key, "Couch"))
+    assert (home / "Games" / "Couch" / "Quest" / "mods" / "mod").exists()
+
+
+def test_paths_written_differently_follow(plugin, lutris, quest, home):
+    key, _, yml = quest
+    data = lutris_config.read_config(str(yml))
+    data["game"]["prefix"] = "~/Games//Quest/_prefix"
+    lutris_config.write_config(str(yml), data)
+    assert sort(plugin, home, (key, "Couch"))["failed"] == []
+    assert lutris.values(yml)["prefix"] == f"{home}/Games/Couch/Quest/_prefix"

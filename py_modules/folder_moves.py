@@ -64,15 +64,26 @@ def mount_point(path: str) -> str:
     return path
 
 
+def keep_outside_links(folder: str) -> None:
+    """Give relative links out of folder a full path, so that folder can be moved."""
+    for path, entry in scan(folder).items():
+        target = outside_target(folder, path, entry.target) if entry.kind == "link" else ""
+        if target:
+            _change_link(os.path.join(folder, path), target)
+
+
+def _change_link(link: str, target: str) -> None:
+    os.symlink(target, link + ".copydeck")
+    os.replace(link + ".copydeck", link)
+
+
 def retarget_links(folder: str, old: str, new: str) -> None:
     """Change the links in folder that lead into old so that they lead into new."""
     names = spellings(old)
     for path, entry in scan(folder).items():
         target = next((t for t in (moved_path(entry.target, name, new) for name in names) if t), None)
         if entry.kind == "link" and target:
-            link = os.path.join(folder, path)
-            os.symlink(target, link + ".copydeck")
-            os.replace(link + ".copydeck", link)
+            _change_link(os.path.join(folder, path), target)
 
 
 def rename_folder(old: str, new: str) -> None:
