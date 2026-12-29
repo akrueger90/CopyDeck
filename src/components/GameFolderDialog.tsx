@@ -107,7 +107,10 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const planned = (key: string) => plan?.games.find((g) => g.key === key);
   const canStart = (entry?: PlannedGameFolder) =>
     entry?.state === "ready" || entry?.state === "resume" || (single && entry?.state === "exists");
-  const isTicked = (key: string) => canStart(planned(key)) && (single || choices[key].ticked !== false);
+  /** Whether the user still has to say which folder is the game's. */
+  const isUnclear = (game: LutrisLibraryGame) => !!game.problem && !choices[game.key].folder;
+  const isTicked = (key: string) =>
+    canStart(planned(key)) && !games.some((g) => g.key === key && isUnclear(g)) && (single || choices[key].ticked !== false);
 
   const ticked = games.map((g) => planned(g.key)).filter((entry): entry is PlannedGameFolder => !!entry && isTicked(entry.key));
   const measured = action === "sort" || ticked.every((entry) => sizes[sizeKey(entry)]);
@@ -185,12 +188,13 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     const undecided = choice.collection === null;
     const problem = undecided
       ? "It isn't clear which collection folder this game belongs in."
+      : isUnclear(game) ? game.problem
       : entry?.state === "blocked" || entry?.state === "there" || (entry?.state === "exists" && !single) ? entry.reason : "";
     const size = entry && sizes[sizeKey(entry)]?.size;
     return (
       <div key={game.key} style={{ padding: "8px 4px", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
         <Focusable
-          onActivate={single || !canStart(entry) ? undefined : () => change(game.key, { ticked: !isTicked(game.key) })}
+          onActivate={single || isUnclear(game) || !canStart(entry) ? undefined : () => change(game.key, { ticked: !isTicked(game.key) })}
           style={{ display: "flex", gap: 10 }}
         >
           {!single && (

@@ -808,7 +808,7 @@ const COPYDECK_SUBMENU_KEY = "copydeck-submenu";
 const buildMenuItems = (appid: number): any[] => {
   const items: any[] = [];
   if (_copyInMenu) spliceCopyToItem(items, appid, _subMenuInMenu);
-  if (_copyInMenu && canOfferMove(appid)) items.push(moveItem(appid, _subMenuInMenu));
+  if (canOfferMove(appid)) items.push(moveItem(appid, _subMenuInMenu));
   if (_uninstallInMenu) spliceUninstallItem(items, appid, _subMenuInMenu);
   spliceSetTargetItem(items, appid, _subMenuInMenu);
   if (_browseInMenu) spliceBrowseItem(items, appid, _subMenuInMenu);

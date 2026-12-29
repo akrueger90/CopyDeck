@@ -39,6 +39,7 @@ export const gameFolderSettings = (): GameFolderSettings => settings;
 export async function changeGameFolderSettings(change: Partial<GameFolderSettings>): Promise<void> {
   settings = { ...settings, ...change };
   listeners.forEach((listener) => listener());
+  if (settings.enabled) isKnownLutrisGame(0); // so that the next game menu knows the games
   await Promise.all([
     setSetting(ENABLED_SETTING, String(settings.enabled)),
     setSetting(MOVE_SETTING, String(settings.offerMove)),
@@ -70,6 +71,21 @@ export function collectionFolder(drive: Drive, game: LutrisLibraryGame): string 
   if (!driveFolders(drive).collections) return "";
   const names = getCollectionNames(game.appids);
   return names?.length === 1 ? names[0] : null;
+}
+
+/**
+ * All installed Lutris games. A game folder named like the game's collection
+ * is only a suggestion too: if the prefix lies beside other games, it is
+ * really the folder of the whole collection.
+ */
+export async function getLutrisGames(): Promise<LutrisLibraryGame[]> {
+  return (await getLutrisLibrary()).map((game) => {
+    const name = folderName(game.folder).toLowerCase();
+    const isCollection = getCollectionNames(game.appids)?.some((c) => c.trim().toLowerCase() === name);
+    return isCollection && !game.problem
+      ? { ...game, problem: "This folder is named like the game's collection, so it may hold more than this game." }
+      : game;
+  });
 }
 
 /** All connected drives. The backend's get_drives only knows the ones with a Steam library. */
