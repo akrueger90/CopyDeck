@@ -5,6 +5,7 @@ import {
   Focusable,
   NavEntryPositionPreferences,
 } from "@decky/ui";
+import { t, tm } from "../lib/i18n";
 import {
   cancelAll,
   cancelJob,
@@ -73,7 +74,7 @@ async function confirmAndCancelJob(row: DisplayRow): Promise<void> {
   let remove = false;
   if (isCancelPartialPromptOn()) {
     const choice = await promptCancelPartial({
-      title: `Cancel ${row.name}?`,
+      title: t("Cancel {name}?", { name: row.name }),
     });
     if (choice === null) return;
     remove = choice === "remove";
@@ -87,8 +88,8 @@ async function confirmAndCancelAll(): Promise<void> {
   let remove = false;
   if (isCancelPartialPromptOn()) {
     const choice = await promptCancelPartial({
-      title: "Cancel all copies?",
-      body: "Stop every active and queued job. Keep partials on the destination (resume later with Skip) or remove them?",
+      title: t("Cancel all copies?"),
+      body: t("Stop every active and queued job. Keep partials on the destination (resume later with Skip) or remove them?"),
     });
     if (choice === null) return;
     remove = choice === "remove";
@@ -238,7 +239,7 @@ export function BatchProgressPanel() {
     });
   }, []);
 
-  if (!state) return <div style={{ padding: 16, color: "#888" }}>Loading...</div>;
+  if (!state) return <div style={{ padding: 16, color: "#888" }}>{t("Loading...")}</div>;
 
   const jobs = Object.entries(state.jobs);
   const hasActivity =
@@ -250,7 +251,7 @@ export function BatchProgressPanel() {
   if (!hasActivity && jobs.length === 0) {
     return (
       <div style={{ padding: 16, color: "#888", fontSize: 13 }}>
-        No copy in progress.
+        {t("No copy in progress.")}
       </div>
     );
   }
@@ -334,7 +335,7 @@ export function BatchProgressPanel() {
             focusWithinClassName="copydeck-queue-row-focus"
           >
             <span style={{ fontSize: 11, color: "#aaa", textTransform: "uppercase", letterSpacing: 1 }}>
-              Completed ({completedRows.length})
+              {t("Completed ({count})", { count: completedRows.length })}
             </span>
             <span style={{ fontSize: 11, color: "#888" }}>{completedOpen ? "▲" : "▼"}</span>
           </Focusable>
@@ -349,7 +350,7 @@ export function BatchProgressPanel() {
                   await clearCompletedJob(id);
                   await forceRefresh();
                 }}
-                onOKActionDescription="Clear"
+                onOKActionDescription={t("Clear")}
                 noFocusRing={false}
                 style={{
                   marginBottom: 6, padding: "8px 10px",
@@ -362,7 +363,7 @@ export function BatchProgressPanel() {
                 <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                   <span style={{ fontSize: 12 }}>{row.name}</span>
                   <span style={{ fontSize: 11, color: statusColorStr, flexShrink: 0 }}>
-                    {row.stage || row.status}
+                    {tm(row.stage || row.status)}
                   </span>
                 </div>
                 {row.destPath && (
@@ -380,7 +381,7 @@ export function BatchProgressPanel() {
                 )}
                 {row.error && (
                   <div style={{ fontSize: 11, color: "#fa5252", marginTop: 4 }}>
-                    {row.error}
+                    {tm(row.error)}
                   </div>
                 )}
               </Focusable>
@@ -392,7 +393,7 @@ export function BatchProgressPanel() {
       {activeRows.length > 0 && (
         <>
           <div style={{ fontSize: 11, color: "#aaa", textTransform: "uppercase", letterSpacing: 1, marginBottom: 6, marginTop: completedRows.length > 0 ? 4 : 0 }}>
-            Copying
+            {t("Copying")}
           </div>
           {activeRows.map((row) => {
             const pct = row.total > 0 ? Math.round((row.copied / row.total) * 100) : 0;
@@ -415,7 +416,7 @@ export function BatchProgressPanel() {
                 <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4, gap: 8 }}>
                   <span style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{row.name}</span>
                   <span style={{ fontSize: 11, color: statusColorStr, flexShrink: 0 }}>
-                    {row.stage || row.status}
+                    {tm(row.stage || row.status)}
                   </span>
                 </div>
 
@@ -443,7 +444,7 @@ export function BatchProgressPanel() {
                           }}
                           style={{ ...rowBtnBase, background: "#2a2a3a", color: "#f0a500" }}
                         >
-                          ⏸ Pause
+                          {t("⏸ Pause")}
                         </DialogButton>
                       </Focusable>
                       <Focusable style={{ flex: 1, minWidth: 0 }} focusClassName="copydeck-btn-focus" focusWithinClassName="copydeck-btn-focus">
@@ -451,7 +452,7 @@ export function BatchProgressPanel() {
                           onClick={() => confirmAndCancelJob(row)}
                           style={{ ...rowBtnBase, background: "#3a1a1a", color: "#fa5252" }}
                         >
-                          ✕ Cancel
+                          {t("✕ Cancel")}
                         </DialogButton>
                       </Focusable>
                     </Focusable>
@@ -461,7 +462,7 @@ export function BatchProgressPanel() {
                 {row.status === "paused" && (
                   <>
                     <div style={{ fontSize: 11, color: "#f0a500", marginBottom: 6 }}>
-                      {row.stage ?? "Paused"}
+                      {tm(row.stage ?? "Paused")}
                     </div>
                     {row.pause_reason && (
                       <div style={{ fontSize: 10, color: "#aaa", marginBottom: 8 }}>
@@ -481,7 +482,7 @@ export function BatchProgressPanel() {
                           }}
                           style={{ ...rowBtnBase, background: "#1a3a1a", color: "#40c057" }}
                         >
-                          ▶ Resume
+                          {t("▶ Resume")}
                         </DialogButton>
                       </Focusable>
                       <Focusable style={{ flex: 1, minWidth: 0 }} focusClassName="copydeck-btn-focus" focusWithinClassName="copydeck-btn-focus">
@@ -489,7 +490,7 @@ export function BatchProgressPanel() {
                           onClick={() => confirmAndCancelJob(row)}
                           style={{ ...rowBtnBase, background: "#3a1a1a", color: "#fa5252" }}
                         >
-                          ✕ Cancel
+                          {t("✕ Cancel")}
                         </DialogButton>
                       </Focusable>
                     </Focusable>
@@ -498,7 +499,7 @@ export function BatchProgressPanel() {
 
                 {row.error && (
                   <div style={{ fontSize: 11, color: "#fa5252", marginTop: 4 }}>
-                    {row.error}
+                    {tm(row.error)}
                   </div>
                 )}
               </div>
@@ -510,7 +511,7 @@ export function BatchProgressPanel() {
       {queuedRows.length > 0 && (
         <>
           <div style={{ fontSize: 11, color: "#aaa", textTransform: "uppercase", letterSpacing: 1, margin: "10px 0 6px" }}>
-            Queued ({queuedRows.length})
+            {t("Queued ({count})", { count: queuedRows.length })}
           </div>
           {queuedRows.map((row) => (
             <Focusable
@@ -529,7 +530,7 @@ export function BatchProgressPanel() {
                   {row.name}
                 </div>
                 <div style={{ fontSize: 10, color: "#888" }}>
-                  {row.total > 0 ? formatBytes(row.total) : "Waiting..."}
+                  {row.total > 0 ? formatBytes(row.total) : t("Waiting...")}
                 </div>
               </div>
               <Focusable style={{ flexShrink: 0, width: 78 }} focusWithinClassName="copydeck-btn-focus">
@@ -544,7 +545,7 @@ export function BatchProgressPanel() {
                   }}
                   style={queueRemoveBtn}
                 >
-                  ✕ Remove
+                  {t("✕ Remove")}
                 </DialogButton>
               </Focusable>
             </Focusable>
@@ -569,7 +570,7 @@ export function BatchProgressPanel() {
             onClick={async () => { await clearCompletedProgress(); await forceRefresh(); }}
             style={{ background: "#2a2a3a", color: "#ccc", width: "100%", fontSize: 12 }}
           >
-            Clear Completed
+            {t("Clear Completed")}
           </DialogButton>
         </Focusable>
       )}

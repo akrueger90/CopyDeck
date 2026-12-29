@@ -1,4 +1,5 @@
 import { toaster } from "@decky/api";
+import { t, tm } from "./i18n";
 import { getAllProgress } from "../utils/backendApi";
 import type { AllProgress, JobProgress } from "../utils/backendApi";
 
@@ -97,13 +98,13 @@ function processResult(result: AllProgress) {
           const label = successCount === 1
             ? (job.name ?? "1 item")
             : `${successCount} items`;
-          toaster.toast({ title: "Already there", body: label });
+          toaster.toast({ title: t("Already there"), body: label });
         } else {
           playSound(isExtract ? "deck_ui_toast" : "deck_ui_achievement_toast");
           const label = successCount === 1
             ? (job.name ?? "1 item")
             : `${successCount} items`;
-          const opLabel = isExtract ? "Extracted!" : isCompress ? "Compressed!" : job.op === "move" ? "Moved!" : "Copied!";
+          const opLabel = isExtract ? t("Extracted!") : isCompress ? t("Compressed!") : job.op === "move" ? t("Moved!") : t("Copied!");
           toaster.toast({ title: opLabel, body: label });
         }
       }
@@ -112,10 +113,10 @@ function processResult(result: AllProgress) {
       const name = job.name ?? `App ${job._jobId}`;
       if (isAlreadyExisted) {
         playSound("deck_ui_toast");
-        toaster.toast({ title: "Already on drive", body: name });
+        toaster.toast({ title: t("Already on drive"), body: name });
       } else {
         playSound("deck_ui_achievement_toast");
-        toaster.toast({ title: job.move ? "Moved!" : "Copied!", body: job.warning ? `${name}. ${job.warning}` : name });
+        toaster.toast({ title: job.move ? t("Moved!") : t("Copied!"), body: job.warning ? `${name}. ${tm(job.warning)}` : name });
       }
     }
   }
@@ -135,15 +136,15 @@ function processResult(result: AllProgress) {
       toastedGroups.add(gid);
       playSound("deck_ui_toast");
       toaster.toast({
-        title: isExtract ? "Extract error" : isCompress ? "Compress error" : "Copy error",
-        body: job.error ? `${name}: ${job.error}` : name,
+        title: isExtract ? t("Extract error") : isCompress ? t("Compress error") : t("Copy error"),
+        body: job.error ? `${name}: ${tm(job.error)}` : name,
       });
     } else {
       // Non-grouped job error: Steam game, non-Steam folder, or ROM file copy
       playSound("deck_ui_toast");
       toaster.toast({
-        title: job.move ? "Move error" : "Copy error",
-        body: job.error ? `${name}: ${job.error}` : name,
+        title: job.move ? t("Move error") : t("Copy error"),
+        body: job.error ? `${name}: ${tm(job.error)}` : name,
       });
     }
   }

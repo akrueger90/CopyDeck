@@ -110,7 +110,8 @@ try {
 } catch {}
 // Also fire immediately in case the user is already logged in when the plugin loads
 _loadShortcutDirs();
-import { canOfferMove, offerGameFolderCopy } from "./components/GameFolders";
+import { t } from "./lib/i18n";
+import { canOfferMove, offerGameFolders } from "./components/GameFolders";
 import { showDriveSubmenu, showNonSteamDriveSubmenu, showNonSteamUninstallMenu, showLutrisUninstallMenu } from "./components/DriveSubmenu";
 
 // ── Cached settings ───────────────────────────────────────────────────────────
@@ -244,9 +245,9 @@ const spliceCopyToItem = (children: any[], appid: number, short = false) => {
       onSelected={async () => {
         if (isNonSteamGame(appid)) {
           try {
-            if (await offerGameFolderCopy(appid)) return;
+            if (await offerGameFolders(appid, "copy")) return;
           } catch (e) {
-            toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` });
+            toaster.toast({ title: "CopyDeck", body: t("Could not read the Lutris games: {error}", { error: String(e) }) });
             return;
           }
           // Re-read from VDF (correct account only) to pick up any changes.
@@ -265,7 +266,7 @@ const spliceCopyToItem = (children: any[], appid: number, short = false) => {
         showDriveSubmenu(String(appid));
       }}
     >
-      <span style={{ color: "#69db7c" }}>{short ? "Copy" : "Copy (CopyDeck)"}</span>
+      <span style={{ color: "#69db7c" }}>{short ? t("Copy") : t("Copy (CopyDeck)")}</span>
     </MenuItem>
   );
 };
@@ -276,12 +277,12 @@ const moveItem = (appid: number, short: boolean) => (
   <MenuItem
     key={COPYDECK_MOVE_KEY}
     onSelected={() =>
-      offerGameFolderCopy(appid, true).catch((e) =>
-        toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` })
+      offerGameFolders(appid, "move").catch((e) =>
+        toaster.toast({ title: "CopyDeck", body: t("Could not read the Lutris games: {error}", { error: String(e) }) })
       )
     }
   >
-    <span style={{ color: "#69db7c" }}>{short ? "Move" : "Move (CopyDeck)"}</span>
+    <span style={{ color: "#69db7c" }}>{short ? t("Move") : t("Move (CopyDeck)")}</span>
   </MenuItem>
 );
 
@@ -306,10 +307,10 @@ const runUninstall = async (
   ]);
 
   if (result.success && (!result.errors || result.errors.length === 0)) {
-    toaster.toast({ title: "Uninstalled", body: gameName });
+    toaster.toast({ title: t("Uninstalled"), body: gameName });
   } else {
-    const errMsg = result.errors?.[0]?.error ?? "Unknown error";
-    toaster.toast({ title: "Uninstall failed", body: errMsg });
+    const errMsg = result.errors?.[0]?.error ?? t("Unknown error");
+    toaster.toast({ title: t("Uninstall failed"), body: errMsg });
   }
 
   try {
@@ -361,9 +362,9 @@ const showUninstallConfirm = (
     interface SteamItem { key: SteamKey; label: string; path: string; sizeStr: string | null; }
     const s = sizes; // narrowed non-null reference for use inside array literals
     const allItems: SteamItem[] = [
-      { key: "game",        label: "Game files",   path: fullGamePath, sizeStr: s ? formatSize(s.game) : null },
+      { key: "game",        label: t("Game files"),   path: fullGamePath, sizeStr: s ? formatSize(s.game) : null },
       ...(s && s.compatdata  > 0 ? [{ key: "compatdata"  as SteamKey, label: "Compatdata",   path: s.compatdata_path  || `${libraryPath}/steamapps/compatdata`,  sizeStr: formatSize(s.compatdata)  }] : []),
-      ...(s && s.shadercache > 0 ? [{ key: "shadercache" as SteamKey, label: "Shader cache", path: s.shadercache_path || `${libraryPath}/steamapps/shadercache`, sizeStr: formatSize(s.shadercache) }] : []),
+      ...(s && s.shadercache > 0 ? [{ key: "shadercache" as SteamKey, label: t("Shader cache"), path: s.shadercache_path || `${libraryPath}/steamapps/shadercache`, sizeStr: formatSize(s.shadercache) }] : []),
       ...(s && s.workshop    > 0 ? [{ key: "workshop"    as SteamKey, label: "Workshop",      path: s.workshop_path    || `${libraryPath}/steamapps/workshop`,    sizeStr: formatSize(s.workshop)    }] : []),
     ];
 
@@ -390,20 +391,20 @@ const showUninstallConfirm = (
     return (
       <ModalRoot onCancel={closeModal}>
         <DialogBody>
-          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>Uninstall {gameName}</div>
-          {sizes === null && <div style={{ fontSize: 12, color: "#888", marginBottom: 8 }}>Loading sizes…</div>}
+          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>{t("Uninstall {name}", { name: gameName })}</div>
+          {sizes === null && <div style={{ fontSize: 12, color: "#888", marginBottom: 8 }}>{t("Loading sizes…")}</div>}
           {active.map(item => <ItemCard key={item.key} item={item} inSkipped={false} />)}
           {skippedItems.length > 0 && (
             <div style={{ marginTop: 4 }}>
               <Focusable onActivate={() => setSkippedOpen(v => !v)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}>
                 <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedItems.length})</span>
+                <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedItems.length })}</span>
               </Focusable>
               {skippedOpen && skippedItems.map(item => <ItemCard key={item.key} item={item} inSkipped={true} />)}
             </div>
           )}
-          <div style={{ fontSize: 12, color: "#e57373", marginTop: 8 }}>Deleted files cannot be recovered.</div>
-          {!gameSkipped && <div style={{ fontSize: 12, color: "#aaa", marginTop: 4 }}>Note: Steam must be restarted to reflect the change. If the game was on an external drive, eject and re-insert it instead.</div>}
+          <div style={{ fontSize: 12, color: "#e57373", marginTop: 8 }}>{t("Deleted files cannot be recovered.")}</div>
+          {!gameSkipped && <div style={{ fontSize: 12, color: "#aaa", marginTop: 4 }}>{t("Note: Steam must be restarted to reflect the change. If the game was on an external drive, eject and re-insert it instead.")}</div>}
         </DialogBody>
         <DialogFooter>
           <Focusable flow-children="right" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -423,9 +424,9 @@ const showUninstallConfirm = (
                 });
               }}
             >
-              Uninstall
+              {t("Uninstall")}
             </DialogButton>
-            <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>Cancel</DialogButton>
+            <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
           </Focusable>
         </DialogFooter>
       </ModalRoot>
@@ -490,7 +491,7 @@ const spliceUninstallItem = (children: any[], appid: number, short = false) => {
         if (matches.length === 0) {
           toaster.toast({
             title: "CopyDeck",
-            body: "Game not found — open the CopyDeck panel first.",
+            body: t("Game not found — open the CopyDeck panel first."),
           });
           return;
         }
@@ -500,7 +501,7 @@ const spliceUninstallItem = (children: any[], appid: number, short = false) => {
         } else {
           // Game installed on multiple drives — pick which one to uninstall
           showContextMenu(
-            <Menu label="Uninstall from which drive?" cancelText="Back">
+            <Menu label={t("Uninstall from which drive?")} cancelText={t("Back")}>
               {matches.map((g: any) => (
                 <MenuItem
                   key={g.library_path}
@@ -517,7 +518,7 @@ const spliceUninstallItem = (children: any[], appid: number, short = false) => {
         }
       }}
     >
-      <span style={{ color: "#fa5252" }}>{short ? "Uninstall" : "Uninstall (CopyDeck)"}</span>
+      <span style={{ color: "#fa5252" }}>{short ? t("Uninstall") : t("Uninstall (CopyDeck)")}</span>
     </MenuItem>
   );
 };
@@ -605,7 +606,7 @@ const spliceBrowseItem = (children: any[], appid: number, short = false) => {
         Navigation.Navigate("/copydeck/browse");
       }}
     >
-      <span style={{ color: "#74c0fc" }}>{short ? "Browse" : "Browse (CopyDeck)"}</span>
+      <span style={{ color: "#74c0fc" }}>{short ? t("Browse") : t("Browse (CopyDeck)")}</span>
     </MenuItem>
   );
 };
@@ -646,12 +647,12 @@ const applyShortcutTarget = async (appid: number, snapshot: TargetSnapshot) => {
         workingDir,
       );
       if (result.success) {
-        toaster.toast({ title: "Lutris paths restored", body: exePath });
+        toaster.toast({ title: t("Lutris paths restored"), body: exePath });
       } else {
-        toaster.toast({ title: "Lutris restore failed", body: (result.errors ?? []).join(", ") || "Unknown error" });
+        toaster.toast({ title: t("Lutris restore failed"), body: (result.errors ?? []).join(", ") || t("Unknown error") });
       }
     } catch (e) {
-      toaster.toast({ title: "Lutris restore failed", body: String(e) });
+      toaster.toast({ title: t("Lutris restore failed"), body: String(e) });
     }
     return;
   }
@@ -672,9 +673,9 @@ const applyShortcutTarget = async (appid: number, snapshot: TargetSnapshot) => {
     dirs[String(appid)] = dir;
     (window as any).__copydeck_shortcut_dirs = dirs;
     if (oldSnapshot.exe && oldSnapshot.exe !== exePath) await addTargetHistory(appid, oldSnapshot);
-    toaster.toast({ title: "Target restored", body: exePath });
+    toaster.toast({ title: t("Target restored"), body: exePath });
   } catch (e) {
-    toaster.toast({ title: "Failed to set target", body: String(e) });
+    toaster.toast({ title: t("Failed to set target"), body: String(e) });
   }
 };
 
@@ -732,7 +733,7 @@ const spliceSetTargetItem = (children: any[], appid: number, short = false) => {
           Navigation.Navigate("/copydeck/browse");
         }}
       >
-        <span style={{ color: "#a9e34b" }}>{short ? "Set Target" : "Set Target (CopyDeck)"}</span>
+        <span style={{ color: "#a9e34b" }}>{short ? t("Set Target") : t("Set Target (CopyDeck)")}</span>
       </MenuItem>
     );
   } else {
@@ -740,7 +741,7 @@ const spliceSetTargetItem = (children: any[], appid: number, short = false) => {
     children.splice(
       insertIdx,
       0,
-      <MenuGroup key={COPYDECK_SET_TARGET_KEY} label={short ? "Set Target" : "Set Target (CopyDeck)"}>
+      <MenuGroup key={COPYDECK_SET_TARGET_KEY} label={short ? t("Set Target") : t("Set Target (CopyDeck)")}>
         <MenuItem
           onSelected={async () => {
             // Detect Lutris first — use install_dir as initial path if so
@@ -770,9 +771,9 @@ const spliceSetTargetItem = (children: any[], appid: number, short = false) => {
             Navigation.Navigate("/copydeck/browse");
           }}
         >
-          <span style={{ color: "#a9e34b" }}>New Target</span>
+          <span style={{ color: "#a9e34b" }}>{t("New Target")}</span>
         </MenuItem>
-        <MenuGroup label="History">
+        <MenuGroup label={t("History")}>
           {history.map((h, i) => (
             <MenuItem key={i} onSelected={() => applyShortcutTarget(appid, h)}>
               {h.isLutris ? (
@@ -793,7 +794,7 @@ const spliceSetTargetItem = (children: any[], appid: number, short = false) => {
             </MenuItem>
           ))}
           <MenuItem onSelected={() => removeTargetHistory(appid)}>
-            <span style={{ color: "#888", fontSize: 12 }}>Clear All History</span>
+            <span style={{ color: "#888", fontSize: 12 }}>{t("Clear All History")}</span>
           </MenuItem>
         </MenuGroup>
       </MenuGroup>

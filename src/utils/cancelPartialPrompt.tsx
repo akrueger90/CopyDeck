@@ -1,4 +1,5 @@
 import { showModal, ModalRoot, DialogBody, DialogFooter, DialogButton, Focusable } from "@decky/ui";
+import { t } from "../lib/i18n";
 
 /** Keep leftover files, or delete the destination partial after cancel. null = dismiss (don't cancel). */
 export type CancelPartialChoice = "keep" | "remove";
@@ -11,9 +12,9 @@ export function promptCancelPartial(opts?: {
   title?: string;
   body?: string;
 }): Promise<CancelPartialChoice | null> {
-  const title = opts?.title ?? "Cancel copy?";
+  const title = opts?.title ?? t("Cancel copy?");
   const body = opts?.body
-    ?? "A partial copy may already be on the destination. Keep it (you can resume later with Skip) or remove it?";
+    ?? t("A partial copy may already be on the destination. Keep it (you can resume later with Skip) or remove it?");
 
   return new Promise((resolve) => {
     const finish = (choice: CancelPartialChoice | null, closeModal?: () => void) => {
@@ -32,20 +33,20 @@ export function promptCancelPartial(opts?: {
               style={{ padding: "6px 12px", fontSize: 13, minHeight: 0 }}
               onClick={() => finish("keep", closeModal)}
             >
-              Keep partial
+              {t("Keep partial")}
             </DialogButton>
             <DialogButton
               className="Primary"
               style={{ padding: "6px 12px", fontSize: 13, minHeight: 0, background: "#5a0000", color: "#fa5252" }}
               onClick={() => finish("remove", closeModal)}
             >
-              Remove partial
+              {t("Remove partial")}
             </DialogButton>
             <DialogButton
               style={{ padding: "6px 12px", fontSize: 13, minHeight: 0 }}
               onClick={() => finish(null, closeModal)}
             >
-              Back
+              {t("Back")}
             </DialogButton>
           </Focusable>
         </DialogFooter>
