@@ -51,12 +51,11 @@ export const german: Dictionary = {
   "Whole Lutris Game Folders": "Ganze Ordner von Lutris-Spielen",
   "When on, a Lutris game is copied with its whole folder: the game, its prefix and everything else in it.":
     "Wenn an, wird ein Lutris-Spiel mit seinem ganzen Ordner kopiert: das Spiel, sein Prefix und alles andere darin.",
-  "Offer Move": "Bewegen anbieten",
   "Adds a Move entry to the menu of Lutris games. It removes the original once the copy is complete and Lutris uses it.":
     "Fügt dem Menü von Lutris-Spielen den Eintrag Bewegen hinzu. Er entfernt das Original, sobald die Kopie vollständig ist und Lutris sie benutzt.",
   "Show Move": "Bewegen zeigen",
-  "Only for Lutris games. The same as Offer Move under Non-Steam.":
-    "Nur für Lutris-Spiele. Dasselbe wie „Bewegen anbieten“ unter Nicht-Steam.",
+  "Only for Lutris games. The same as Show Move under Non-Steam.":
+    "Nur für Lutris-Spiele. Dasselbe wie „Bewegen zeigen“ unter Nicht-Steam.",
   "Not used for Lutris games": "Gilt nicht für Lutris-Spiele",
   "<collection>": "<Sammlung>",
   "<game>": "<Spiel>",

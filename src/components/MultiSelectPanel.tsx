@@ -41,6 +41,7 @@ import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
 import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames, SortGamesButton } from "./GameFolders";
 import { UnavailableGameSettings } from "./UnavailableGame";
+import { refreshUnavailable } from "../lib/unavailableGames";
 import { BatchProgressPanel } from "./BatchProgressPanel";
 
 export interface BatchJob {
@@ -767,6 +768,7 @@ export function MultiSelectPanel() {
                     setLutrisSupport(v);
                     (window as any).__copydeck_lutris_support = v;
                     await setSetting("lutris_support", v ? "true" : "false");
+                    await refreshUnavailable();
                   }}
                 />
               </Focusable>
@@ -1322,7 +1324,7 @@ export function MultiSelectPanel() {
           </PanelSectionRow>
           </>}
           {lutrisSupport && <GameFolderSettings />}
-          <UnavailableGameSettings />
+          {lutrisSupport && <UnavailableGameSettings />}
         </>}
       </PanelSection>
 
