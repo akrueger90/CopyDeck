@@ -1,7 +1,7 @@
 {
   "name": "copydeck",
   "type": "module",
-  "version": "0.2.0-test.3",
+  "version": "0.2.0-test.4",
   "description": "Copy Steam games between drives without uninstalling.",
   "scripts": {
     "build": "rollup -c",

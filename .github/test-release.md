@@ -1,6 +1,9 @@
 **Test version, not an official CopyDeck release.** It combines all changes from the `feat/*` branches of this fork. The automated tests pass. Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
 
-Changed since 0.2.0-test.2:
+Changed since 0.2.0-test.3:
+- Only the code was tidied up: whole game folders have a module of their own, and duplicated code is shared. Nothing should behave differently
+
+Changed in 0.2.0-test.3:
 - German texts when Steam is set to German. The file browser and the older copy and uninstall windows are still in English
 - **Sort Lutris Games** at the top of the panel, once a drive has collection folders
 - "Offer Move" is now called "Show Move" in both places
