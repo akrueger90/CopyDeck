@@ -40,7 +40,7 @@ export const gameFolderSettings = (): GameFolderSettings => settings;
 export async function changeGameFolderSettings(change: Partial<GameFolderSettings>): Promise<void> {
   settings = { ...settings, ...change };
   listeners.forEach((listener) => listener());
-  if (settings.enabled) isKnownLutrisGame(0); // so that the next game menu knows the games
+  if (settings.enabled) readLutrisAppids(); // so that the next game menu knows the games
   await Promise.all([
     setSetting(ENABLED_SETTING, String(settings.enabled)),
     setSetting(MOVE_SETTING, String(settings.offerMove)),
@@ -97,17 +97,21 @@ export async function getConnectedDrives(): Promise<Drive[]> {
 let lutrisAppids = new Set<string>();
 let lutrisAppidsRead = 0;
 
+/** Read again which shortcuts belong to Lutris games, unless that was done just now. */
+function readLutrisAppids(): void {
+  if (Date.now() - lutrisAppidsRead <= 30_000) return;
+  lutrisAppidsRead = Date.now();
+  getLutrisLibrary()
+    .then((games) => (lutrisAppids = new Set(games.flatMap((g) => g.appids))))
+    .catch((e) => console.error("CopyDeck: could not read the Lutris games", e));
+}
+
 /**
  * Whether a shortcut belongs to a Lutris game, as far as known already. The
  * game menu can't wait for an answer, so a game added just now may be missed once.
  */
 export function isKnownLutrisGame(appid: number): boolean {
-  if (Date.now() - lutrisAppidsRead > 30_000) {
-    lutrisAppidsRead = Date.now();
-    getLutrisLibrary()
-      .then((games) => (lutrisAppids = new Set(games.flatMap((g) => g.appids))))
-      .catch((e) => console.error("CopyDeck: could not read the Lutris games", e));
-  }
+  readLutrisAppids();
   return lutrisAppids.has(String(appid));
 }
 
@@ -130,7 +134,7 @@ export function startGameFolders(): () => void {
     ]);
     settings = { enabled: enabled === "true", offerMove: offerMove === "true", drives: JSON.parse(drives) };
     listeners.forEach((listener) => listener());
-    if (settings.enabled) isKnownLutrisGame(0);
+    if (settings.enabled) readLutrisAppids();
   })().catch((e) => console.error("CopyDeck: could not load the settings for whole game folders", e));
 
   const pathsChanged = (appids: string[]) => {

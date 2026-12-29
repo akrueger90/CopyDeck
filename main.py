@@ -3547,8 +3547,8 @@ class Plugin:
                 progress.update(status="copying", stage="Copying...")
 
         def in_use() -> None:
-            if job["move"] and folder_moves.is_in_use(job["folder"]):
-                raise FolderError("The game is running, or a program is using its folder.")
+            if job["move"]:
+                folder_moves.check_not_in_use(job["folder"])
 
         copy = game_folders.FolderCopy(
             job["folder"], job["destination"],
@@ -3572,7 +3572,7 @@ class Plugin:
                 record = {
                     "action": "move", "name": game["name"], "yml_path": game["yml_path"],
                     "folder": job["folder"], "destination": job["destination"],
-                    "mount": folder_moves.mount_point(job["folder"]),
+                    "mount": folder_moves.mount_point(job["folder"]), "game": game,
                 }
                 if job["move"]:
                     Plugin._journal().add(record)
@@ -3648,6 +3648,8 @@ class Plugin:
         copy = game_folders.FolderCopy(folder, destination)
         if os.path.isdir(folder):
             try:
+                if game_folders.leads_into(values, folder):
+                    raise FolderError("Lutris still uses it")
                 copy.verify(destination)
             except FolderError as e:
                 decky.logger.warning(f"CopyDeck: leaving {folder} as it is after an interrupted move: {e}")
@@ -3655,6 +3657,8 @@ class Plugin:
                 return True
             if folder_moves.is_in_use(folder) or not self._remove_original(record):
                 return False
+        if "game" in record:  # missing in records of older versions
+            Plugin._forget_old_targets(record["game"], folder)
         copy.finish()
         decky.logger.info(f"CopyDeck: finished the interrupted move {folder} -> {destination}")
         return True
@@ -4545,15 +4549,21 @@ class Plugin:
         self._loop = asyncio.get_running_loop()
         self._stop_watching = threading.Event()
 
+        self._mounts_changed = threading.Event()
+        self._mounts_changed.set()  # to look for interrupted moves once at the start
+
         def mounts_changed() -> None:
             self._emit("mounts_changed")
-            self._finish_interrupted_moves()
+            self._mounts_changed.set()
 
-        def watch_mounts() -> None:
-            self._finish_interrupted_moves()
-            drive_watch.watch(mounts_changed, self._stop_watching)
+        # In a thread of its own, because it waits while games are copied
+        def finish_moves() -> None:
+            while self._mounts_changed.wait() and not self._stop_watching.is_set():
+                self._mounts_changed.clear()
+                self._finish_interrupted_moves()
 
-        threading.Thread(target=watch_mounts, daemon=True).start()
+        threading.Thread(target=finish_moves, daemon=True).start()
+        threading.Thread(target=drive_watch.watch, args=(mounts_changed, self._stop_watching), daemon=True).start()
 
     async def _watch_drives(self) -> None:
         """Watch for drive plug/unplug/mount/unmount via dbus-monitor.
@@ -4618,6 +4628,7 @@ class Plugin:
 
     async def _unload(self):
         self._stop_watching.set()
+        self._mounts_changed.set()
 
     async def _uninstall(self) -> None:
         decky.logger.info("CopyDeck uninstalled")

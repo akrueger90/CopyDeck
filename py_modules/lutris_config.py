@@ -97,16 +97,21 @@ def write_config(yml_path: str, data: Dict[str, Any]) -> None:
             os.fsync(f.fileno())
         os.replace(tmp, yml_path)
         # So that the change is on the drive before any files of the game are removed
-        folder = os.open(os.path.dirname(yml_path), os.O_RDONLY)
-        try:
-            os.fsync(folder)
-        finally:
-            os.close(folder)
+        sync_folder(os.path.dirname(yml_path))
     except OSError as e:
         raise LutrisConfigError(f"Can't write the Lutris config: {e}") from e
     finally:
         if os.path.exists(tmp):
             os.unlink(tmp)
+
+
+def sync_folder(folder: Any) -> None:
+    """Make sure that a file replaced in folder stays replaced after a power cut."""
+    fd = os.open(folder, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def game_values(data: Dict[str, Any]) -> Dict[str, str]:

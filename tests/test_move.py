@@ -1,7 +1,10 @@
+import asyncio
 import json
 import os
 import subprocess
+import threading
 
+import drive_watch
 import folder_moves
 import game_folders
 import lutris_config
@@ -199,3 +202,56 @@ def test_linked_folder_is_not_moved(plugin, lutris, home, drive):
     game, _ = lutris.add("Quest", home / "Games/Quest/game.exe", home / "Games/Quest/_prefix")
     assert "is a link" in transfer(plugin, drive, f"native:{game}", move=True)["error"]
     assert (real / "game.exe").exists()
+
+
+def test_interrupted_move_forgets_the_old_place(plugin, quest, drive, monkeypatch):
+    key, folder, _ = quest
+    main.settings.values["target_history_3000000001"] = json.dumps(
+        [{"exe": f"{folder}/old.exe"}, {"exe": "/elsewhere/game.exe"}])
+    with monkeypatch.context() as m:
+        m.setattr(lutris_config, "write_config", crash_after(lutris_config.write_config))
+        with pytest.raises(Crash):
+            transfer(plugin, drive, key, move=True)
+    plugin._finish_interrupted_moves()
+    assert not folder.exists() and history() == [[{"exe": "/elsewhere/game.exe"}]]
+
+
+def test_original_stays_while_anything_in_lutris_leads_there(plugin, lutris, quest, drive, monkeypatch):
+    key, folder, yml = quest
+    with monkeypatch.context() as m:
+        m.setattr(game_folders, "delete_tree", crash)
+        with pytest.raises(Crash):
+            transfer(plugin, drive, key, move=True)
+    data = lutris_config.read_config(str(yml))
+    data["game"]["prefix"] = f"{folder}/_prefix"
+    lutris_config.write_config(str(yml), data)
+    plugin._finish_interrupted_moves()
+    assert (folder / "_prefix").exists()
+
+
+def test_move_with_a_prefix_written_differently(plugin, lutris, quest, drive, home):
+    key, folder, yml = quest
+    data = lutris_config.read_config(str(yml))
+    data["game"]["prefix"] = "~/Games//Quest/_prefix"
+    lutris_config.write_config(str(yml), data)
+    assert transfer(plugin, drive, key, move=True)["status"] == "done"
+    assert lutris.values(yml)["prefix"] == f"{drive}/Quest/_prefix"
+
+
+def test_drive_changes_are_passed_on_while_a_game_is_moved(plugin, monkeypatch):
+    events, passed_on, recovered = [], threading.Event(), threading.Event()
+    monkeypatch.setattr(main.Plugin, "_emit", lambda self, *event: events.append(event))
+    monkeypatch.setattr(main.Plugin, "_watch_drives", lambda self: asyncio.sleep(0))
+    monkeypatch.setattr(plugin._journal().__class__, "entries", lambda self: recovered.set() or [])
+
+    def watch(on_change, stop):
+        for _ in range(3):
+            on_change()
+        passed_on.set()
+    monkeypatch.setattr(drive_watch, "watch", watch)
+
+    with main.Plugin._folder_lock:
+        asyncio.run(plugin._main())
+        assert passed_on.wait(5) and len(events) == 3 and not recovered.is_set()
+    assert recovered.wait(5)
+    asyncio.run(plugin._unload())
