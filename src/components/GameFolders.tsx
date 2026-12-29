@@ -220,7 +220,7 @@ export const GameFolderSettings = () => {
                   style={{ width: "100%", padding: "6px 10px", fontFamily: "monospace", fontSize: 12, textAlign: "left", wordBreak: "break-all" }}
                   onClick={() => showModal(<DriveDialog drive={drive} />, window)}
                 >
-                  {joinPath(drive.path, folders.base, folders.collections ? t("<collection>") : "", "<game>")}
+                  {joinPath(drive.path, folders.base, folders.collections ? t("<collection>") : "", t("<game>"))}
                 </DialogButton>
               </Focusable>
             </Field>
