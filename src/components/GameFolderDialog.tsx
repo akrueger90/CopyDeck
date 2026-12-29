@@ -24,6 +24,7 @@ import {
   type Drive,
   type GameFolderAction,
   type GameFolderPlan,
+  type GameFolderRequest,
   type LutrisLibraryGame,
   type PlannedGameFolder,
 } from "../utils/backendApi";
@@ -64,6 +65,57 @@ export function browseForFolder(initialPath: string, banner: string, onSelect: (
   Navigation.Navigate(COPYDECK_BROWSER_ROUTE);
 }
 
+/** What differs between copying, moving and sorting. */
+interface ActionSpec {
+  /** name is empty if it is about several games */
+  title: (name: string, drive: Drive) => string;
+  /** count is 0 for a single game */
+  button: (count: number) => string;
+  note?: string;
+  /** Shown while start is running */
+  busy?: string;
+  /** Whether games stay on their drive. Then the space doesn't matter, and the list hides the ones that are done. */
+  staysOnDrive: boolean;
+  /** names: of the games. close: closes the dialog, once it worked. */
+  start: (drive: Drive, requests: GameFolderRequest[], names: string[], close: () => void) => Promise<void>;
+}
+
+const queue = (action: GameFolderAction): ActionSpec["start"] => async (drive, requests, names, close) => {
+  const result = await queueGameFolders(drive.path, requests, action);
+  if (!result.success) throw new Error(result.error);
+  close();
+  toaster.toast({ title: "Queued", body: names.length === 1 ? names[0] : `${names.length} games` });
+  forceRefresh();
+};
+
+const ACTIONS: Record<GameFolderAction, ActionSpec> = {
+  copy: {
+    title: (name, drive) => `Copy ${name || "games"} to ${drive.label}`,
+    button: (count) => (count ? `Copy ${count}` : "Copy"),
+    staysOnDrive: false,
+    start: queue("copy"),
+  },
+  move: {
+    title: (name, drive) => `Move ${name || "games"} to ${drive.label}`,
+    button: (count) => (count ? `Move ${count}` : "Move"),
+    note: "The original is removed once the copy is complete and Lutris uses it.",
+    staysOnDrive: false,
+    start: queue("move"),
+  },
+  sort: {
+    title: (_, drive) => `Sort games on ${drive.label} into collection folders`,
+    button: (count) => `Sort ${count}`,
+    busy: "Sorting…",
+    staysOnDrive: true,
+    start: async (drive, requests, _, close) => {
+      const result = await sortGameFolders(drive.path, requests);
+      if (!result.success) throw new Error(result.error);
+      close();
+      showModal(<SortResult sorted={requests.length - result.failed.length} failed={result.failed} />, window);
+    },
+  },
+};
+
 /** Shows where games will go, lets the user settle what isn't clear, and starts copying. */
 export const showGameFolderDialog = (options: DialogOptions) => showModal(<GameFolderDialog {...options} />, window);
 
@@ -76,8 +128,8 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const [sizes, setSizes] = useState<Record<string, PlannedGameFolder>>({});
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
-  const single = games.length === 1 && action !== "sort";
-  const verb = { copy: "Copy", move: "Move", sort: "Sort" }[action];
+  const spec = ACTIONS[action];
+  const single = games.length === 1 && !spec.staysOnDrive;
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
   /** Whether the user still has to say which folder is the game's. */
@@ -103,7 +155,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
       const next = await planGameFolders(drive.path, requests, { sort: action === "sort" });
       if (!isLatest()) return;
       setPlan(next);
-      if (action === "sort") return; // stays on the drive, so the size doesn't matter
+      if (spec.staysOnDrive) return;
       const unknown = next.games.filter((g) => g.state !== "blocked" && g.state !== "there" && !sizes[sizeKey(g)]).map((g) => g.key);
       if (unknown.length === 0) return;
       const measured = await planGameFolders(drive.path, requests.filter((r) => unknown.includes(r.key)), {
@@ -120,7 +172,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     canStart(planned(key)) && !games.some((g) => g.key === key && isUnclear(g)) && (single || choices[key].ticked !== false);
 
   const ticked = games.map((g) => planned(g.key)).filter((entry): entry is PlannedGameFolder => !!entry && isTicked(entry.key));
-  const measured = action === "sort" || ticked.every((entry) => sizes[sizeKey(entry)]);
+  const measured = spec.staysOnDrive || ticked.every((entry) => sizes[sizeKey(entry)]);
   const needed = ticked.reduce((sum, entry) => sum + (sizes[sizeKey(entry)]?.needed ?? 0), 0);
   const fits = !plan || needed <= plan.free;
   const overwrite = single && ticked[0]?.state === "exists";
@@ -170,18 +222,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     setStarting(true);
     try {
       const chosen = ticked.map((entry) => ({ ...request(entry.key), overwrite }));
-      if (action === "sort") {
-        const result = await sortGameFolders(drive.path, chosen);
-        if (!result.success) throw new Error(result.error);
-        closeModal?.();
-        showModal(<SortResult sorted={chosen.length - result.failed.length} failed={result.failed} />, window);
-        return;
-      }
-      const result = await queueGameFolders(drive.path, chosen, action);
-      if (!result.success) throw new Error(result.error);
-      closeModal?.();
-      toaster.toast({ title: "Queued", body: ticked.length === 1 ? ticked[0].name : `${ticked.length} games` });
-      forceRefresh();
+      await spec.start(drive, chosen, ticked.map((entry) => entry.name), () => closeModal?.());
     } catch (e: any) {
       setError(String(e?.message ?? e));
       setStarting(false);
@@ -239,15 +280,14 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     );
   };
 
-  // When sorting, games that are in the right place already would only be in the way
-  const isDone = (game: LutrisLibraryGame) => action === "sort" && planned(game.key)?.state === "there";
+  const isDone = (game: LutrisLibraryGame) => spec.staysOnDrive && planned(game.key)?.state === "there";
   const done = games.filter(isDone).length;
 
   const summary = () => {
     if (error) return error;
-    if (starting && action === "sort") return "Sorting…";
+    if (starting && spec.busy) return spec.busy;
     if (requests.length > 0 && !plan) return "Checking…";
-    if (action === "sort") {
+    if (spec.staysOnDrive) {
       return done > 0 ? `${done} ${done === 1 ? "game is" : "games are"} in the right folder already.` : "";
     }
     if (ticked.length === 0) return "";
@@ -260,22 +300,16 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     <ModalRoot onCancel={closeModal}>
       <DialogBody>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-          {action === "sort"
-            ? `Sort games on ${drive.label} into collection folders`
-            : `${verb} ${single ? games[0].name : "games"} to ${drive.label}`}
+          {spec.title(single ? games[0].name : "", drive)}
         </div>
-        {action === "move" && (
-          <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>
-            The original is removed once the copy is complete and Lutris uses it.
-          </div>
-        )}
+        {spec.note && <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>{spec.note}</div>}
         <div style={{ maxHeight: "50vh", overflowY: "auto" }}>{games.filter((g) => !isDone(g)).map(row)}</div>
         <div style={{ fontSize: 12, minHeight: 18, marginTop: 8, color: error || !fits ? "#e57373" : "#aaa" }}>{summary()}</div>
       </DialogBody>
       <DialogFooter>
         <Focusable flow-children="right" style={{ display: "flex", gap: 8 }}>
           <DialogButton onClick={start} disabled={starting || ticked.length === 0 || !measured || !fits}>
-            {overwrite ? "Overwrite" : single ? verb : `${verb} ${ticked.length}`}
+            {overwrite ? "Overwrite" : spec.button(single ? 0 : ticked.length)}
           </DialogButton>
           <DialogButton onClick={() => closeModal?.()}>Cancel</DialogButton>
         </Focusable>
