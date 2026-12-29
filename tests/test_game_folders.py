@@ -373,6 +373,16 @@ def test_folder_of_a_game_with_a_broken_config_is_kept(plugin, lutris, add_game,
     assert transfer(plugin, drive, key, overwrite=True)["status"] == "refused" and exe.exists()
 
 
+def test_nothing_is_replaced_while_a_game_cannot_be_located(plugin, lutris, add_game, drive):
+    key, _, _ = add_game()
+    write(drive / "Quest" / "game.exe", "of the other game")
+    _, broken = lutris.add("Lost", drive / "Quest" / "game.exe")
+    broken.write_text("{broken")
+    assert "Lost can't be read" in plan(plugin, drive, key)["reason"]
+    assert transfer(plugin, drive, key, overwrite=True)["status"] == "refused"
+    assert transfer(plugin, drive, key, "Couch")["status"] == "done"
+
+
 def test_unfinished_copy_beside_an_existing_folder(plugin, add_game, drive):
     key, folder, _ = add_game()
     copy = FolderCopy(str(folder), str(drive / "Quest"))
