@@ -183,6 +183,20 @@ export const GameFolderSettings = () => {
   );
 };
 
+/** The Offer Move setting again, among the settings for the other menu entries. */
+export const MoveMenuToggle = () => {
+  const { enabled, offerMove } = useGameFolderSettings();
+  if (!enabled) return null;
+  return (
+    <SettingToggle
+      label="Show Move"
+      description="Only for Lutris games. The same as Offer Move under Non-Steam."
+      value={offerMove}
+      onChange={(v) => changeGameFolderSettings({ offerMove: v })}
+    />
+  );
+};
+
 /** Shown at the older settings that whole game folders don't follow. */
 export const NotForLutrisGames = () => {
   const { enabled } = useGameFolderSettings();

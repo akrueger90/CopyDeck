@@ -37,7 +37,7 @@ import {
 } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
-import { GameFolderSettings, NotForLutrisGames } from "./GameFolders";
+import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames } from "./GameFolders";
 import { UnavailableGameSettings } from "./UnavailableGame";
 import { BatchProgressPanel } from "./BatchProgressPanel";
 
@@ -453,6 +453,7 @@ export function MultiSelectPanel() {
               </Focusable>
             </Field>
           </PanelSectionRow>
+          {lutrisSupport && <MoveMenuToggle />}
           <PanelSectionRow>
             <Field label={<span style={{ fontSize: 13 }}>Show Uninstall</span>}>
               <Focusable>
