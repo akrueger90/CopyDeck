@@ -21,13 +21,14 @@ import {
   gamesInBase,
   gameFolderSettings,
   getConnectedDrives,
+  getLutrisGames,
   isKnownLutrisGame,
   joinPath,
   useGameFolderSettings,
   type DriveFolders,
 } from "../lib/gameFolders";
 import { getCollectionNames } from "../lib/collections";
-import { getLutrisLibrary, type Drive, type LutrisLibraryGame } from "../utils/backendApi";
+import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { browseForFolder, showGameFolderDialog } from "./GameFolderDialog";
 import { SettingToggle } from "./SettingToggle";
@@ -40,7 +41,7 @@ import { SettingToggle } from "./SettingToggle";
  */
 export async function offerGameFolderCopy(appid: number, move = false): Promise<boolean> {
   if (!gameFolderSettings().enabled || (window as any).__copydeck_lutris_support === false) return false;
-  const game = (await getLutrisLibrary()).find((g) => g.appids.includes(String(appid)));
+  const game = (await getLutrisGames()).find((g) => g.appids.includes(String(appid)));
   if (!game) return false;
   const drives = await getConnectedDrives();
   const current = driveOf(game.folder, drives);
@@ -79,7 +80,7 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
   const [example, setExample] = useState<LutrisLibraryGame | null>(null);
 
   useEffect(() => {
-    getLutrisLibrary().then((games) => {
+    getLutrisGames().then((games) => {
       const clear = games.filter((g) => !g.problem);
       setExample(clear.find((g) => getCollectionNames(g.appids)?.length === 1) ?? clear[0] ?? null);
     }).catch(() => {});
@@ -109,7 +110,7 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
   const sort = async () => {
     try {
       await save();
-      const games = gamesInBase(drive, await getLutrisLibrary());
+      const games = gamesInBase(drive, await getLutrisGames());
       if (games.length > 0) {
         showGameFolderDialog({ drive, games, action: "sort" });
       } else {
@@ -197,6 +198,20 @@ export const GameFolderSettings = () => {
         />
       )}
     </>
+  );
+};
+
+/** The Offer Move setting again, among the settings for the other menu entries. */
+export const MoveMenuToggle = () => {
+  const { enabled, offerMove } = useGameFolderSettings();
+  if (!enabled) return null;
+  return (
+    <SettingToggle
+      label="Show Move"
+      description="Only for Lutris games. The same as Offer Move under Non-Steam."
+      value={offerMove}
+      onChange={(v) => changeGameFolderSettings({ offerMove: v })}
+    />
   );
 };
 
