@@ -6,6 +6,7 @@ always copied completely and unchanged.
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 from dataclasses import dataclass
@@ -53,6 +54,17 @@ def spellings(folder: str) -> List[str]:
     return list(found)
 
 
+def leads_into(values: Dict[str, str], folder: str) -> bool:
+    """Whether the paths in a game's settings (see lutris_config.game_values) lead into folder."""
+    try:
+        words = shlex.split(values["args"])
+    except ValueError:
+        words = values["args"].split()
+    words += [word.split("=", 1)[1] for word in words if "=" in word]
+    paths = [os.path.expanduser(p) for p in (values["exe"], values["prefix"], values["working_dir"], *words)]
+    return any(os.path.isabs(p) and is_inside(p, folder) for p in paths)
+
+
 def clean_name(name: str) -> str:
     """A collection's name as a folder name that every kind of drive can store."""
     name = re.sub(r'[\x00-\x1f\x7f/\\:*?"<>|]', "_", name).strip().rstrip(". ")
@@ -86,7 +98,11 @@ def _absolute(path: str) -> str:
 
 
 def game_paths(game: Dict[str, Any]) -> List[str]:
-    return [p for p in (_absolute(game["exe"]), _absolute(game["prefix_path"])) if p]
+    paths = [p for p in (_absolute(game["exe"]), _absolute(game["prefix_path"])) if p]
+    if not paths and game.get("directory"):
+        # The config can't be read, but the game still has its files somewhere
+        paths = [p for p in [_absolute(game["directory"])] if p]
+    return paths
 
 
 def check_folder(folder: str, game: Dict[str, Any], games: List[Dict[str, Any]], keep: Iterable[str]) -> str:
@@ -168,6 +184,15 @@ def total_size(entries: Dict[str, Entry]) -> int:
     return sum(e.size for e in entries.values())
 
 
+def outside_target(folder: str, path: str, target: str) -> str:
+    """The full path a relative link in folder leads to if that is outside of folder, or ""."""
+    if os.path.isabs(target):
+        return ""
+    folder = os.path.realpath(folder)
+    full = os.path.normpath(os.path.join(folder, os.path.dirname(path), target))
+    return "" if full == folder or full.startswith(folder + "/") else full
+
+
 def partial_path(destination_folder: str) -> str:
     return destination_folder + PARTIAL_SUFFIX
 
@@ -246,13 +271,16 @@ class FolderCopy:
     def run(self, overwrite: bool = False) -> None:
         if is_inside(self.destination, self.source) or is_inside(self.source, self.destination):
             raise FolderError("The source and the destination are in each other.")
-        self._prepare(overwrite)
         entries = scan(self.source)
+        if os.path.lexists(self.destination) and not overwrite and not _is_own(self.destination, self.source):
+            raise FolderError("The destination folder already exists.")
+        # Before anything is deleted
+        self._check_space(entries)
+        self._prepare(overwrite)
         total = total_size(entries)
         present = scan(self.partial)
         done = self._finished_files(entries, present)
         copied = sum(entries[path].size for path in done)
-        self._check_space(entries, present)
         self._progress(copied, total)
 
         for path, entry in entries.items():
@@ -265,7 +293,7 @@ class FolderCopy:
                 else:
                     os.chmod(target, 0o700)
             elif entry.kind == "link":
-                self._copy_link(entry, target)
+                self._copy_link(path, entry, target)
             elif path not in done:
                 copied = self._copy_file(path, entry, copied, total)
         # Last, because a folder may be read-only
@@ -291,7 +319,7 @@ class FolderCopy:
             copy = found.get(path)
             same = copy and copy.kind == entry.kind and copy.size == entry.size
             if same and entry.kind == "link":
-                same = copy.target == self._link_target(entry)
+                same = copy.target == self._link_target(path, entry)
             if not same:
                 raise FolderError(f"The copy is not complete, or the game changed meanwhile: {path}")
 
@@ -322,22 +350,30 @@ class FolderCopy:
             and copy.size == entries[path].size and abs(copy.mtime - entries[path].mtime) <= 2
         }
 
-    def _check_space(self, entries: Dict[str, Entry], present: Dict[str, Entry]) -> None:
+    def _check_space(self, entries: Dict[str, Entry]) -> None:
+        unfinished = unfinished_copy(self.source, self.destination)
+        present = scan(unfinished) if unfinished else {}
         reused = sum(min(present[path].size, e.size) for path, e in entries.items() if path in present)
         needed = total_size(entries) - reused
-        free = shutil.disk_usage(self.partial).free
+        parent = os.path.dirname(self.destination)
+        while not os.path.isdir(parent):
+            parent = os.path.dirname(parent)
+        free = shutil.disk_usage(parent).free
+        for folder in (self.partial, self.destination):
+            if folder != unfinished and os.path.isdir(folder) and not os.path.islink(folder):
+                free += total_size(scan(folder))  # will be deleted
         if needed > free:
             raise FolderError(f"Not enough space: {_gigabytes(needed)} needed, {_gigabytes(free)} free.")
 
-    def _link_target(self, entry: Entry) -> str:
-        """Links into the game folder have to lead into the copy."""
+    def _link_target(self, path: str, entry: Entry) -> str:
+        """Links into the game folder have to lead into the copy, and all others where they led."""
         for source in self._sources:
             if entry.target == source or entry.target.startswith(source + "/"):
                 return self.destination + entry.target[len(source):]
-        return entry.target
+        return outside_target(self.source, path, entry.target) or entry.target
 
-    def _copy_link(self, entry: Entry, target: str) -> None:
-        wanted = self._link_target(entry)
+    def _copy_link(self, path: str, entry: Entry, target: str) -> None:
+        wanted = self._link_target(path, entry)
         if os.path.islink(target) and os.readlink(target) == wanted:
             return
         _remove(target)

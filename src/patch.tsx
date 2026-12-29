@@ -110,7 +110,7 @@ try {
 } catch {}
 // Also fire immediately in case the user is already logged in when the plugin loads
 _loadShortcutDirs();
-import { canOfferMove, offerGameFolderCopy } from "./components/GameFolders";
+import { canOfferMove, offerGameFolders } from "./components/GameFolders";
 import { showDriveSubmenu, showNonSteamDriveSubmenu, showNonSteamUninstallMenu, showLutrisUninstallMenu } from "./components/DriveSubmenu";
 
 // ── Cached settings ───────────────────────────────────────────────────────────
@@ -244,7 +244,7 @@ const spliceCopyToItem = (children: any[], appid: number, short = false) => {
       onSelected={async () => {
         if (isNonSteamGame(appid)) {
           try {
-            if (await offerGameFolderCopy(appid)) return;
+            if (await offerGameFolders(appid, "copy")) return;
           } catch (e) {
             toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` });
             return;
@@ -276,7 +276,7 @@ const moveItem = (appid: number, short: boolean) => (
   <MenuItem
     key={COPYDECK_MOVE_KEY}
     onSelected={() =>
-      offerGameFolderCopy(appid, true).catch((e) =>
+      offerGameFolders(appid, "move").catch((e) =>
         toaster.toast({ title: "CopyDeck", body: `Could not read the Lutris games: ${e}` })
       )
     }

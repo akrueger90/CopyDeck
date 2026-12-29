@@ -7,8 +7,8 @@ import os
 from pathlib import Path
 from typing import Any, Dict, List
 
-from game_folders import FolderError, is_inside, scan, spellings
-from lutris_config import moved_path
+from game_folders import FolderError, is_inside, outside_target, scan, spellings
+from lutris_config import moved_path, sync_folder
 
 PREFIX_VARIABLES = (b"WINEPREFIX=", b"STEAM_COMPAT_DATA_PATH=")
 
@@ -38,6 +38,11 @@ def is_in_use(folder: str) -> bool:
         if any(map(inside, arguments + prefixes)):
             return True
     return False
+
+
+def check_not_in_use(folder: str) -> None:
+    if is_in_use(folder):
+        raise FolderError("The game is running, or a program is using its folder.")
 
 
 def check_removable(folder: str) -> None:
@@ -127,15 +132,6 @@ class Journal:
             os.fsync(f.fileno())
         os.replace(tmp, self._path)
         sync_folder(self._path.parent)
-
-
-def sync_folder(folder: Any) -> None:
-    """Make sure that a file replaced in folder stays replaced after a power cut."""
-    fd = os.open(folder, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
 
 
 def points_into(values: Dict[str, str], folder: str) -> bool:
