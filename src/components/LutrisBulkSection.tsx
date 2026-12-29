@@ -2,7 +2,7 @@ import { DialogButton, Focusable } from "@decky/ui";
 import { addEventListener, removeEventListener, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { driveOf, getConnectedDrives, getLutrisGames, useGameFolderSettings } from "../lib/gameFolders";
-import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
+import { type Drive, type GameFolderAction, type LutrisLibraryGame } from "../utils/backendApi";
 import { showDriveMenu } from "./driveMenu";
 import { showGameFolderDialog } from "./GameFolderDialog";
 
@@ -41,7 +41,7 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
     return next;
   };
 
-  const pickDrive = (action: "copy" | "move") => {
+  const pickDrive = (action: GameFolderAction) => {
     showDriveMenu(action === "move" ? "Move to drive..." : "Copy to drive...", targets, (drive) => {
       setSelected(new Set());
       showGameFolderDialog({ drive, games: chosen.filter((g) => placeOf(g) !== drive), action });
