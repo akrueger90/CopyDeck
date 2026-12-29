@@ -2850,6 +2850,22 @@ class Plugin:
             "pga_db": str(loc["pga_db"]),
         }
 
+    @staticmethod
+    def _lutris_installs(skip_broken: bool = False) -> List[tuple]:
+        """All Lutris installs as (location, rows of the games table).
+        skip_broken: leave out installs whose table can't be read, instead of failing."""
+        installs = []
+        for loc in Plugin._lutris_locations():
+            if not loc["pga_db"].exists():
+                continue
+            try:
+                installs.append((loc, lutris_config.read_games(loc["pga_db"])))
+            except Exception as e:
+                if not skip_broken:
+                    raise
+                decky.logger.warning(f"CopyDeck lutris pga.db error: {e}")
+        return installs
+
     async def get_lutris_game_info(self, lutris_id: str, kind: str = "") -> Dict[str, Any]:
         """
         Given a lutris game id string (numeric id or 'slug:<slug>'),
@@ -2857,12 +2873,10 @@ class Plugin:
         kind: "flatpak" or "native" to search only that install, if it is present.
         Returns { found, id, slug, name, install_dir, yml_path, prefix_path, kind }
         """
-        locations = [loc for loc in Plugin._lutris_locations() if loc["pga_db"].exists()]
-        for loc in [loc for loc in locations if loc["kind"] == kind] or locations:
-            try:
-                games = lutris_config.read_games(loc["pga_db"])
-            except Exception as e:
-                decky.logger.warning(f"CopyDeck lutris pga.db error: {e}")
+        installs = Plugin._lutris_installs(skip_broken=True)
+        present = [loc["kind"] for loc in Plugin._lutris_locations() if loc["pga_db"].exists()]
+        for loc, games in installs:
+            if kind in present and loc["kind"] != kind:
                 continue
             for game in games:
                 if lutris_id in (str(game["id"]), f"slug:{game.get('slug')}"):
@@ -2871,28 +2885,20 @@ class Plugin:
 
     async def get_lutris_installed_games(self) -> List[Dict[str, Any]]:
         """Return all installed Lutris games from all known pga.db locations."""
-        results = []
-        for loc in Plugin._lutris_locations():
-            if not loc["pga_db"].exists():
-                continue
-            try:
-                games = lutris_config.read_games(loc["pga_db"])
-            except Exception as e:
-                decky.logger.warning(f"CopyDeck lutris games list error: {e}")
-                continue
-            results += [Plugin._lutris_game_record(g, loc) for g in games if g.get("installed")]
-        return results
+        return [
+            Plugin._lutris_game_record(game, loc)
+            for loc, games in Plugin._lutris_installs(skip_broken=True)
+            for game in games if game.get("installed")
+        ]
 
     @staticmethod
     def _lutris_shortcuts() -> Dict[str, Dict[str, Any]]:
         """The Lutris games that are in the Steam library, by Steam appid."""
         games: Dict[tuple, Optional[Dict[str, Any]]] = {}
         kinds = set()
-        for loc in Plugin._lutris_locations():
-            if not loc["pga_db"].exists():
-                continue
+        for loc, rows in Plugin._lutris_installs():
             kinds.add(loc["kind"])
-            for game in lutris_config.read_games(loc["pga_db"]):
+            for game in rows:
                 games[(loc["kind"], str(game["id"]))] = {**game, "location": loc}
                 # Two games can share a slug. Then it isn't certain which one is meant.
                 slug = (loc["kind"], f"slug:{game.get('slug')}")
