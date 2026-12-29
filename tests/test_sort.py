@@ -80,7 +80,7 @@ def test_other_drive_behind_a_link(plugin, quest, home, monkeypatch):
     monkeypatch.setattr(os, "rename", other_drive)
     assert "on another drive" in sort(plugin, home, (key, "Couch"))["failed"][0]["reason"]
     assert folder.exists() and not (home / "Games" / "Couch").exists()
-    assert plugin._journal().entries() == []
+    assert plugin._folders.journal().entries() == []
 
 
 def test_failed_lutris_update_moves_the_folder_back(plugin, lutris, quest, home, monkeypatch):
@@ -91,7 +91,7 @@ def test_failed_lutris_update_moves_the_folder_back(plugin, lutris, quest, home,
     assert (tree(folder), lutris.values(yml)) == (files, values)
     assert os.readlink(folder / "_prefix/dosdevices/g:") == str(folder)
     assert not (home / "Games" / "Couch").exists()
-    assert plugin._journal().entries() == []
+    assert plugin._folders.journal().entries() == []
 
 
 CRASHES = {
@@ -113,13 +113,13 @@ def test_power_loss(plugin, lutris, quest, home, monkeypatch, point):
         # asyncio would pass it on to the thread that waits, so go around it
         entry = run(plugin.plan_game_folders(str(home), [{"key": key, "collection": "Couch"}], "sort"))["games"][0]
         with pytest.raises(Crash):
-            plugin._sort_game_folder(entry, str(home / "Games"))
-    plugin._finish_interrupted_moves()
+            plugin._folders._sort_one(entry, str(home / "Games"))
+    plugin._folders.finish_interrupted()
     where = home / "Games" / "Couch" / "Quest" if sorted_ else folder
     assert tree(where) == before and folder.exists() != sorted_
     assert os.readlink(where / "_prefix/dosdevices/g:") == str(where)
     assert lutris.values(yml)["exe"] == f"{where}/Quest/game.exe"
-    assert plugin._journal().entries() == []
+    assert plugin._folders.journal().entries() == []
 
 
 def test_rename_lost_by_a_power_cut(plugin, lutris, quest, home, monkeypatch):
@@ -129,10 +129,10 @@ def test_rename_lost_by_a_power_cut(plugin, lutris, quest, home, monkeypatch):
         m.setattr(folder_moves.Journal, "remove", crash)
         entry = run(plugin.plan_game_folders(str(home), [{"key": key, "collection": "Couch"}], "sort"))["games"][0]
         with pytest.raises(Crash):
-            plugin._sort_game_folder(entry, str(home / "Games"))
+            plugin._folders._sort_one(entry, str(home / "Games"))
     new = home / "Games" / "Couch" / "Quest"
     os.rename(new, folder)
-    plugin._finish_interrupted_moves()
+    plugin._folders.finish_interrupted()
     assert (new / "Quest" / "game.exe").exists() and not folder.exists()
 
 

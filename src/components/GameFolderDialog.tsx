@@ -23,7 +23,9 @@ import {
   queueGameFolders,
   sortGameFolders,
   type Drive,
+  type GameFolderAction,
   type GameFolderPlan,
+  type GameFolderRequest,
   type LutrisLibraryGame,
   type PlannedGameFolder,
 } from "../utils/backendApi";
@@ -44,7 +46,7 @@ interface DialogOptions {
   drive: Drive;
   games: LutrisLibraryGame[];
   choices?: Choices;
-  action: "copy" | "move" | "sort";
+  action: GameFolderAction;
 }
 
 const smallButton = { width: "auto", minWidth: 0, padding: "4px 12px", fontSize: 12 };
@@ -62,6 +64,57 @@ export function browseForFolder(initialPath: string, banner: string, onSelect: (
   Navigation.Navigate(COPYDECK_BROWSER_ROUTE);
 }
 
+/** What differs between copying, moving and sorting. */
+interface ActionSpec {
+  /** name is empty if it is about several games */
+  title: (name: string, drive: Drive) => string;
+  /** count is 0 for a single game */
+  button: (count: number) => string;
+  note?: () => string;
+  /** Shown while start is running */
+  busy?: () => string;
+  /** Whether games stay on their drive. Then the space doesn't matter, and the list hides the ones that are done. */
+  staysOnDrive: boolean;
+  /** names: of the games. close: closes the dialog, once it worked. */
+  start: (drive: Drive, requests: GameFolderRequest[], names: string[], close: () => void) => Promise<void>;
+}
+
+const queue = (action: GameFolderAction): ActionSpec["start"] => async (drive, requests, names, close) => {
+  const result = await queueGameFolders(drive.path, requests, action);
+  if (!result.success) throw new Error(result.error);
+  close();
+  toaster.toast({ title: t("Queued"), body: names.length === 1 ? names[0] : t("{count} games", { count: names.length }) });
+  forceRefresh();
+};
+
+const ACTIONS: Record<GameFolderAction, ActionSpec> = {
+  copy: {
+    title: (name, drive) => t(name ? "Copy {name} to {drive}" : "Copy games to {drive}", { name, drive: drive.label }),
+    button: (count) => t(count ? "Copy {count}" : "Copy", { count }),
+    staysOnDrive: false,
+    start: queue("copy"),
+  },
+  move: {
+    title: (name, drive) => t(name ? "Move {name} to {drive}" : "Move games to {drive}", { name, drive: drive.label }),
+    button: (count) => t(count ? "Move {count}" : "Move", { count }),
+    note: () => t("The original is removed once the copy is complete and Lutris uses it."),
+    staysOnDrive: false,
+    start: queue("move"),
+  },
+  sort: {
+    title: (_, drive) => t("Sort games on {drive} into collection folders", { drive: drive.label }),
+    button: (count) => t("Sort {count}", { count }),
+    busy: () => t("Sorting…"),
+    staysOnDrive: true,
+    start: async (drive, requests, _, close) => {
+      const result = await sortGameFolders(drive.path, requests);
+      if (!result.success) throw new Error(result.error);
+      close();
+      showModal(<SortResult sorted={requests.length - result.failed.length} failed={result.failed} />, window);
+    },
+  },
+};
+
 /** Shows where games will go, lets the user settle what isn't clear, and starts copying. */
 export const showGameFolderDialog = (options: DialogOptions) => showModal(<GameFolderDialog {...options} />, window);
 
@@ -74,7 +127,8 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const [sizes, setSizes] = useState<Record<string, PlannedGameFolder>>({});
   const [error, setError] = useState("");
   const [starting, setStarting] = useState(false);
-  const single = games.length === 1 && action !== "sort";
+  const spec = ACTIONS[action];
+  const single = games.length === 1 && !spec.staysOnDrive;
 
   const request = (key: string) => ({ key, collection: choices[key].collection ?? "", folder: choices[key].folder });
   /** Whether the user still has to say which folder is the game's. */
@@ -100,7 +154,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
       const next = await planGameFolders(drive.path, requests, action);
       if (!isLatest()) return;
       setPlan(next);
-      if (action === "sort") return; // stays on the drive, so the size doesn't matter
+      if (spec.staysOnDrive) return;
       const unknown = next.games.filter((g) => g.state !== "blocked" && g.state !== "there" && !sizes[sizeKey(g)]).map((g) => g.key);
       if (unknown.length === 0) return;
       const measured = await planGameFolders(drive.path, requests.filter((r) => unknown.includes(r.key)), action, true);
@@ -115,7 +169,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     canStart(planned(key)) && !games.some((g) => g.key === key && isUnclear(g)) && (single || choices[key].ticked !== false);
 
   const ticked = games.map((g) => planned(g.key)).filter((entry): entry is PlannedGameFolder => !!entry && isTicked(entry.key));
-  const measured = action === "sort" || ticked.every((entry) => sizes[sizeKey(entry)]);
+  const measured = spec.staysOnDrive || ticked.every((entry) => sizes[sizeKey(entry)]);
   const needed = ticked.reduce((sum, entry) => sum + (sizes[sizeKey(entry)]?.needed ?? 0), 0);
   const fits = !plan || needed <= plan.free;
   const overwrite = single && ticked[0]?.state === "exists";
@@ -165,18 +219,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     setStarting(true);
     try {
       const chosen = ticked.map((entry) => ({ ...request(entry.key), overwrite }));
-      if (action === "sort") {
-        const result = await sortGameFolders(drive.path, chosen);
-        if (!result.success) throw new Error(result.error);
-        closeModal?.();
-        showModal(<SortResult sorted={chosen.length - result.failed.length} failed={result.failed} />, window);
-        return;
-      }
-      const result = await queueGameFolders(drive.path, chosen, action === "move");
-      if (!result.success) throw new Error(result.error);
-      closeModal?.();
-      toaster.toast({ title: t("Queued"), body: ticked.length === 1 ? ticked[0].name : t("{count} games", { count: ticked.length }) });
-      forceRefresh();
+      await spec.start(drive, chosen, ticked.map((entry) => entry.name), () => closeModal?.());
     } catch (e: any) {
       setError(String(e?.message ?? e));
       setStarting(false);
@@ -234,15 +277,14 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     );
   };
 
-  // When sorting, games that are in the right place already would only be in the way
-  const isDone = (game: LutrisLibraryGame) => action === "sort" && planned(game.key)?.state === "there";
+  const isDone = (game: LutrisLibraryGame) => spec.staysOnDrive && planned(game.key)?.state === "there";
   const done = games.filter(isDone).length;
 
   const summary = () => {
     if (error) return tm(error);
-    if (starting && action === "sort") return t("Sorting…");
+    if (starting && spec.busy) return spec.busy();
     if (requests.length > 0 && !plan) return t("Checking…");
-    if (action === "sort") {
+    if (spec.staysOnDrive) {
       if (done === 0) return "";
       return done === 1
         ? t("1 game is in the right folder already.")
@@ -256,37 +298,20 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
       : t("Not enough space: {needed} needed, {free} free on {drive}.", space);
   };
 
-  const title = () => {
-    const values = { name: games[0].name, drive: drive.label };
-    if (action === "sort") return t("Sort games on {drive} into collection folders", values);
-    if (action === "move") return t(single ? "Move {name} to {drive}" : "Move games to {drive}", values);
-    return t(single ? "Copy {name} to {drive}" : "Copy games to {drive}", values);
-  };
-
-  const startLabel = () => {
-    if (overwrite) return t("Overwrite");
-    if (single) return t(action === "move" ? "Move" : "Copy");
-    return t({ copy: "Copy {count}", move: "Move {count}", sort: "Sort {count}" }[action], { count: ticked.length });
-  };
-
   return (
     <ModalRoot onCancel={closeModal}>
       <DialogBody>
         <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>
-          {title()}
+          {spec.title(single ? games[0].name : "", drive)}
         </div>
-        {action === "move" && (
-          <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>
-            {t("The original is removed once the copy is complete and Lutris uses it.")}
-          </div>
-        )}
+        {spec.note && <div style={{ fontSize: 12, color: "#aaa", marginBottom: 4 }}>{spec.note()}</div>}
         <div style={{ maxHeight: "50vh", overflowY: "auto" }}>{games.filter((g) => !isDone(g)).map(row)}</div>
         <div style={{ fontSize: 12, minHeight: 18, marginTop: 8, color: error || !fits ? "#e57373" : "#aaa" }}>{summary()}</div>
       </DialogBody>
       <DialogFooter>
         <Focusable flow-children="right" style={{ display: "flex", gap: 8 }}>
           <DialogButton onClick={start} disabled={starting || ticked.length === 0 || !measured || !fits}>
-            {startLabel()}
+            {overwrite ? t("Overwrite") : spec.button(single ? 0 : ticked.length)}
           </DialogButton>
           <DialogButton onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
         </Focusable>
