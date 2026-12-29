@@ -357,3 +357,101 @@ def test_home_that_is_a_link(tmp_path, monkeypatch):
                         if str(p).startswith("/home/") else str(p))
     assert sorted(game_folders.spellings("/home/u/G")) == ["/home/u/G", "/var/home/u/G"]
     assert sorted(game_folders.spellings("/var/home/u/G")) == ["/home/u/G", "/var/home/u/G"]
+
+
+@pytest.mark.parametrize("text, moved", [
+    ("-d /home/u/Games/Quest -x", "-d /media/D/Quest -x"),
+    ('-d "/home/u/Games/Quest 2/x" /home/u/Games/Quest', '-d "/home/u/Games/Quest 2/x" /media/D/Quest'),
+    ("--dir=/home/u//Games/Quest/d", "--dir=/media/D/Quest/d"),
+    ("/home/u/Games/Quest\\ 2/x -y", "/home/u/Games/Quest\\ 2/x -y"),
+    ("-d ~/Games/Quest -x", "-d /media/D/Quest -x"),
+])
+def test_relocate_arguments(monkeypatch, text, moved):
+    monkeypatch.setenv("HOME", "/home/u")
+    config = {"game": {"exe": "/home/u/Games/Quest/a.exe", "args": text}}
+    after = lutris_config.relocate_config(config, ["/home/u/Games/Quest"], "/media/D/Quest")
+    assert after["game"] == {"exe": "/media/D/Quest/a.exe", "args": moved}
+
+
+def set_values(yml, **values):
+    data = lutris_config.read_config(str(yml))
+    data["game"].update(values)
+    lutris_config.write_config(str(yml), data)
+
+
+@pytest.mark.parametrize("written", ["~/Games/{}", "{home}//Games/{}", "{home}/Games/../Games/{}", "{home}/Link/{}"])
+def test_paths_written_differently_follow(plugin, lutris, add_game, home, drive, written):
+    key, folder, yml = add_game()
+    (home / "Link").symlink_to(home / "Games")
+    path = lambda inner: written.format(inner, home=home)
+    set_values(yml, prefix=path("Quest/_prefix"), working_dir=path("Quest/Quest"))
+    assert transfer(plugin, drive, key)["status"] == "done"
+    values = lutris.values(yml)
+    assert values["prefix"] == f"{drive}/Quest/_prefix"
+    assert values["working_dir"] == f"{drive}/Quest/Quest"
+
+
+def test_game_is_not_left_between_two_folders(plugin, lutris, add_game, drive, monkeypatch):
+    key, folder, yml = add_game()
+    config = yml.read_text()
+    relocate = lutris_config.relocate_config
+
+    def without_prefix(data, *args):
+        after = relocate(data, *args)
+        after["game"]["prefix"] = data["game"]["prefix"]
+        return after
+    monkeypatch.setattr(lutris_config, "relocate_config", without_prefix)
+    assert "couldn't be pointed" in transfer(plugin, drive, key)["error"]
+    assert yml.read_text() == config
+
+
+def test_overwriting_checks_the_space_first(plugin, add_game, drive, monkeypatch):
+    key, _, _ = add_game()
+    write(drive / "Quest" / "old file", "x" * 500)
+    free = lambda size: monkeypatch.setattr(
+        game_folders.shutil, "disk_usage", lambda _: type("Usage", (), {"free": size}))
+    free(400)
+    assert "Not enough space" in transfer(plugin, drive, key, overwrite=True)["error"]
+    assert (drive / "Quest" / "old file").exists()
+    free(600)  # enough together with what the old folder takes up
+    assert transfer(plugin, drive, key, overwrite=True)["status"] == "done"
+    assert not (drive / "Quest" / "old file").exists()
+
+
+def test_folder_of_a_game_with_a_broken_config_is_kept(plugin, lutris, add_game, drive):
+    key, _, _ = add_game()
+    exe = write(drive / "Quest" / "game.exe")
+    _, broken = lutris.add("Quest", exe, directory=drive / "Quest")
+    broken.write_text("{broken")
+    assert plan(plugin, drive, key)["reason"] == "Quest uses the destination folder."
+    assert transfer(plugin, drive, key, overwrite=True)["status"] == "refused" and exe.exists()
+
+
+def test_unfinished_copy_beside_an_existing_folder(plugin, add_game, drive):
+    key, folder, _ = add_game()
+    copy = FolderCopy(str(folder), str(drive / "Quest"))
+    copy._prepare(False)
+    write(drive / "Quest" / "mine")
+    assert plan(plugin, drive, key)["state"] == "exists"
+    assert transfer(plugin, drive, key)["status"] == "refused" and (drive / "Quest" / "mine").exists()
+    assert transfer(plugin, drive, key, overwrite=True)["status"] == "done"
+    assert tree(drive / "Quest") == tree(folder)
+    assert not os.path.lexists(copy.partial)
+
+
+def test_relative_links_out_of_the_folder_still_work(plugin, add_game, home, drive):
+    key, folder, _ = add_game()
+    write(home / "Shared" / "mods" / "mod")
+    (folder / "mods").symlink_to("../../Shared/mods")
+    assert transfer(plugin, drive, key, "Couch")["status"] == "done"
+    assert (drive / "Couch" / "Quest" / "mods" / "mod").exists()
+    assert os.readlink(drive / "Couch/Quest/_prefix/dosdevices/c:") == "../drive_c"
+
+
+def test_unwanted_game_leaves_its_place_to_another(plugin, add_game, home, drive):
+    one, _, _ = add_game("Quest")
+    two, _, _ = add_game("quest", parent=home / "Other")
+    states = lambda skip: [g["state"] for g in run(plugin.plan_game_folders(
+        str(drive), [{"key": one, "collection": "", "skip": skip}, {"key": two, "collection": ""}]))["games"]]
+    assert states(False) == ["ready", "blocked"]
+    assert states(True) == ["ready", "ready"]

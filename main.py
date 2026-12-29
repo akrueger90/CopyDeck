@@ -2852,6 +2852,7 @@ class Plugin:
             "slug": game.get("slug"),
             "name": game.get("name"),
             "runner": game.get("runner") or "",
+            "directory": game.get("directory") or "",
             "install_dir": str(Path(values["exe"]).parent) if values["exe"] else game.get("directory") or "",
             "exe": values["exe"],
             "args": values["args"],
@@ -3412,6 +3413,7 @@ class Plugin:
         Work out where games would go on a drive, without changing anything.
         requests: { key, collection, folder }. collection is the name of the
           collection folder, "" for none. folder is only set if the user picked one.
+          skip: the user doesn't want this game, so it doesn't take up its destination.
         Returns { games: [{ key, name, folder, destination, state, reason, size, needed }], free }.
         needed is the size without what is at the destination already.
         state: "ready", "resume" (continues an unfinished copy), "exists" (needs
@@ -3422,9 +3424,9 @@ class Plugin:
             base = Plugin._base_folder(drive)
             planned = [Plugin._plan_game_folder(r, base, games, keep) for r in requests]
             seen: Dict[str, str] = {}
-            for entry in planned:
+            for skipped, entry in zip((r.get("skip") for r in requests), planned):
                 place = entry["destination"].casefold()
-                if entry["state"] == "blocked" or not place:
+                if entry["state"] == "blocked" or not place or skipped:
                     continue
                 if place in seen:
                     entry.update(state="blocked", reason=f"{seen[place]} goes to the same folder.")
@@ -3434,11 +3436,10 @@ class Plugin:
                     if not entry["folder"]:
                         continue
                     entry["size"] = Plugin._folder_size(entry["folder"])
-                    present = {
-                        "resume": game_folders.unfinished_copy(entry["folder"], entry["destination"]),
-                        "exists": entry["destination"],
-                    }.get(entry["state"])
-                    entry["needed"] = max(0, entry["size"] - (Plugin._folder_size(present) if present else 0))
+                    present = {game_folders.unfinished_copy(entry["folder"], entry["destination"])} - {""}
+                    if entry["state"] == "exists":
+                        present.add(entry["destination"])
+                    entry["needed"] = max(0, entry["size"] - sum(map(Plugin._folder_size, present)))
             try:
                 free = shutil.disk_usage(drive).free
             except OSError:
@@ -3480,7 +3481,8 @@ class Plugin:
             return {**entry, "reason": "The game is already there."}
         if game_folders.is_inside(destination, folder) or game_folders.is_inside(folder, destination):
             return {**entry, "reason": "The source and the destination are in each other."}
-        if game_folders.unfinished_copy(folder, destination):
+        unfinished = game_folders.unfinished_copy(folder, destination)
+        if unfinished and (unfinished == destination or not os.path.lexists(destination)):
             return {**entry, "state": "resume"}
         if os.path.lexists(destination):
             users = [g["name"] for g in games if any(
@@ -3608,7 +3610,9 @@ class Plugin:
     def _point_lutris_at_folder(game: Dict[str, Any], old: str, new: str) -> None:
         """Change every path into the old game folder. On failure nothing is changed."""
         before = lutris_config.read_config(game["yml_path"])
-        after = lutris_config.relocate(before, game_folders.spellings(old), new)
+        after = lutris_config.relocate_config(before, game_folders.spellings(old), new)
+        if game_folders.leads_into(lutris_config.game_values(after), old):
+            raise FolderError("Lutris couldn't be pointed at the new folder.")
         lutris_config.write_config(game["yml_path"], after)
         try:
             values = lutris_config.game_values(lutris_config.read_config(game["yml_path"]))

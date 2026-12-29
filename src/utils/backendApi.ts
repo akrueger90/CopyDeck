@@ -833,6 +833,8 @@ export interface GameFolderRequest {
   /** Only set if the user picked the folder */
   folder?: string;
   overwrite?: boolean;
+  /** Whether the user doesn't want this game, so that it doesn't take up its destination */
+  skip?: boolean;
 }
 
 export interface PlannedGameFolder {

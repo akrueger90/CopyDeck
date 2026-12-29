@@ -26,6 +26,7 @@ import {
   type DriveFolders,
 } from "../lib/gameFolders";
 import { getCollectionNames } from "../lib/collections";
+import { cleanFolderName } from "../lib/folderNames";
 import { type Drive, type LutrisLibraryGame } from "../utils/backendApi";
 import { formatStorageGb } from "../utils/formatStorage";
 import { browseForFolder, showGameFolderDialog } from "./GameFolderDialog";
@@ -78,8 +79,9 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
     }).catch(() => {});
   }, []);
 
+  const names = example && getCollectionNames(example.appids);
   const collection = value.collections
-    ? (example && getCollectionNames(example.appids)?.[0]) || "<collection>"
+    ? (names?.[0] ? cleanFolderName(names[0]) : "<collection>")
     : "";
   const target = joinPath(drive.path, cleanBase(value.base), collection, example ? folderName(example.folder) : "<game>");
 
