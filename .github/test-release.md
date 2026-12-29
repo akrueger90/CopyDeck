@@ -1,4 +1,8 @@
-**Test version, not an official CopyDeck release.** It combines all changes from the `feat/*` branches of this fork. The automated tests pass, but it has not been tried on a real device yet. Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
+**Test version, not an official CopyDeck release.** It combines all changes from the `feat/*` branches of this fork. The automated tests pass. Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
+
+Changed since 0.2.0-test.1:
+- Move has its own switch among the settings for the game menu, and shows without Copy
+- A game folder that is named like the game's collection has to be confirmed first, and is no longer the example in the drive settings
 
 New, all optional and off by default:
 - **Whole Lutris Game Folders**: copy a Lutris game with its prefix and everything else, with a destination per drive and folders named after Steam collections
