@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import shutil
 
 import game_folders
 import lutris_config
@@ -69,6 +70,20 @@ def test_existing_collection_folder_is_reused(plugin, add_game, drive):
     key, _, _ = add_game()
     assert plan(plugin, drive, key, "Couch")["destination"] == str(drive / "COUCH" / "Quest")
     assert plan(plugin, drive, key)["destination"] == str(drive / "Quest")
+
+
+def test_collection_folder_made_by_hand_is_reused(plugin, add_game, drive):
+    (drive / "RPG: Old").mkdir()
+    key, _, _ = add_game()
+    assert plan(plugin, drive, key, "RPG: Old")["destination"] == str(drive / "RPG: Old" / "Quest")
+    assert plan(plugin, drive, key, "..")["destination"] == str(drive / "_" / "Quest")
+
+
+def test_place_of_a_game_without_a_clear_folder(plugin, lutris, add_game):
+    _, folder, _ = add_game()
+    lutris.add("Launcher", write(folder / "Quest" / "launcher.exe"), folder / "_prefix")
+    games = run(plugin.get_lutris_library())
+    assert [(g["folder"], g["place"]) for g in games] == [("", str(folder / "Quest"))] * 2
 
 
 def test_base_folder_stays_on_the_drive(plugin, home):
@@ -185,12 +200,14 @@ def test_large_file_is_continued_near_its_end(tmp_path, monkeypatch):
     write(tmp_path / "a" / "big", "0123456789" * 100)
     copy = FolderCopy(str(tmp_path / "a"), str(tmp_path / "b"))
     copy._prepare(False)
-    # The last bytes never reached the drive before the interruption
-    write(tmp_path / "b.copydeck-partial" / "big", "0123456789" * 45 + "\0" * 50)
+    copy._write_info(copy._identity("big"))
+    # The last bytes never reached the drive before the interruption. The first
+    # ones are only different here to show that they aren't copied again.
+    write(tmp_path / "b.copydeck-partial" / "big", "ABCDEFGHIJ" + "0123456789" * 44 + "\0" * 50)
     progress = []
     copy._progress = lambda copied, total: progress.append(copied)
     copy.run()
-    assert (tmp_path / "b" / "big").read_text() == "0123456789" * 100
+    assert (tmp_path / "b" / "big").read_text() == "ABCDEFGHIJ" + "0123456789" * 99
     assert progress == [0, 1000]
 
 
@@ -412,3 +429,62 @@ def test_unwanted_game_leaves_its_place_to_another(plugin, add_game, home, drive
         str(drive), [{"key": one, "collection": "", "skip": skip}, {"key": two, "collection": ""}]))["games"]]
     assert states(False) == ["ready", "blocked"]
     assert states(True) == ["ready", "ready"]
+
+
+def interrupt_at_the_end(plugin, drive, key, monkeypatch):
+    def fail(*_):
+        raise OSError("unplugged")
+    with monkeypatch.context() as m:
+        m.setattr(FolderCopy, "verify", fail)
+        assert transfer(plugin, drive, key)["status"] == "error"
+
+
+def test_large_file_that_changed_is_not_continued(plugin, add_game, drive, monkeypatch):
+    monkeypatch.setattr(game_folders, "RESUME_OVERLAP", 64)
+    key, folder, _ = add_game()
+    big = write(folder / "big.pak", "A" * 1000)
+    os.utime(big, (1.7e9, 1.7e9))
+    interrupt_at_the_end(plugin, drive, key, monkeypatch)
+    big.write_text("B" * 1000)
+    assert transfer(plugin, drive, key)["status"] == "done"
+    assert (drive / "Quest" / "big.pak").read_text() == "B" * 1000
+
+
+def test_removed_files_do_not_come_back(plugin, add_game, drive, monkeypatch):
+    key, folder, _ = add_game()
+    write(folder / "mods" / "old.dll")
+    write(folder / "Quest" / "patch.dll")
+    interrupt_at_the_end(plugin, drive, key, monkeypatch)
+    shutil.rmtree(folder / "mods")
+    (folder / "Quest" / "patch.dll").unlink()
+    (drive / "Quest.copydeck-partial" / "Quest").chmod(0o500)
+    assert transfer(plugin, drive, key)["status"] == "done"
+    assert tree(drive / "Quest") == tree(folder)
+
+
+def test_games_without_an_exe_are_protected(plugin, lutris, add_game, drive):
+    key, folder, _ = add_game()
+    rom = write(drive / "Quest" / "other.rom")
+    lutris.add("Rom", "", main_file=str(rom))
+    entry = plan(plugin, drive, key)
+    assert (entry["state"], entry["reason"]) == ("blocked", "Rom uses the destination folder.")
+    lutris.add("Inside", "", args=f"--rom={folder}/x.rom")
+    assert plan(plugin, drive, key, folder=str(folder))["reason"] == "Inside is inside this folder too."
+
+
+def test_nothing_is_replaced_while_a_config_is_missing(plugin, add_game, drive):
+    key, _, _ = add_game()
+    _, _, yml = add_game("Other", parent=drive)
+    yml.unlink()
+    write(drive / "Quest" / "file")
+    assert "The Lutris config of Other can't be read" in plan(plugin, drive, key)["reason"]
+
+
+def test_failure_after_lutris_was_changed_is_told_apart(plugin, lutris, add_game, drive, monkeypatch):
+    def fail(_):
+        raise OSError("broken")
+    monkeypatch.setattr(FolderCopy, "finish", fail)
+    key, _, yml = add_game()
+    progress = transfer(plugin, drive, key)
+    assert progress["status"] == "error" and progress["error"].startswith("Lutris uses the new folder now")
+    assert lutris.values(yml)["exe"].startswith(str(drive))

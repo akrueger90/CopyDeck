@@ -36,9 +36,8 @@ import {
   type OrphanedEntries,
   type OrphanCache,
 } from "../utils/backendApi";
-import { formatStorageGb } from "../utils/formatStorage";
+import { formatSize, formatStorageGb } from "../utils/formatStorage";
 import { subscribeToProgress } from "../lib/jobNotifier";
-import { formatSize } from "../utils/formatStorage";
 import { LutrisBulkSection } from "./LutrisBulkSection";
 import type { BatchJob } from "./MultiSelectPanel";
 
