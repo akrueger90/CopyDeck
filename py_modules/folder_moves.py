@@ -66,23 +66,37 @@ def mount_point(path: str) -> str:
 
 def keep_outside_links(folder: str) -> None:
     """Give relative links out of folder a full path, so that folder can be moved."""
-    for path, entry in scan(folder).items():
-        target = outside_target(folder, path, entry.target) if entry.kind == "link" else ""
+    for path, link_target in _links(folder).items():
+        target = outside_target(folder, path, link_target)
         if target:
             _change_link(os.path.join(folder, path), target)
 
 
+NEW_LINK_SUFFIX = ".copydeck"
+
+
 def _change_link(link: str, target: str) -> None:
-    os.symlink(target, link + ".copydeck")
-    os.replace(link + ".copydeck", link)
+    os.symlink(target, link + NEW_LINK_SUFFIX)
+    os.replace(link + NEW_LINK_SUFFIX, link)
+
+
+def _links(folder: str) -> Dict[str, str]:
+    """The targets of the links in folder, by relative path. Removes what an
+    interrupted _change_link left behind."""
+    links = {path: entry.target for path, entry in scan(folder).items() if entry.kind == "link"}
+    for path in list(links):
+        if path.endswith(NEW_LINK_SUFFIX) and path[:-len(NEW_LINK_SUFFIX)] in links:
+            os.unlink(os.path.join(folder, path))
+            del links[path]
+    return links
 
 
 def retarget_links(folder: str, old: str, new: str) -> None:
     """Change the links in folder that lead into old so that they lead into new."""
     names = spellings(old)
-    for path, entry in scan(folder).items():
-        target = next((t for t in (moved_path(entry.target, name, new) for name in names) if t), None)
-        if entry.kind == "link" and target:
+    for path, link_target in _links(folder).items():
+        target = next((t for t in (moved_path(link_target, name, new) for name in names) if t), None)
+        if target:
             _change_link(os.path.join(folder, path), target)
 
 
