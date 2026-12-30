@@ -2,6 +2,15 @@
 
 A Decky Loader plugin for the Steam Deck that copies games and non-Steam titles between drives — instead of Valve's move-only option.
 
+> **This is a test version from a fork, not an official CopyDeck release.** It adds the following to [CopyDeck](https://github.com/geecaleb/CopyDeck):
+>
+> - [Whole Lutris game folders](#whole-lutris-game-folders), with collection folders, moving and sorting
+> - A [launch check](#non-steam--lutris-games) for Lutris games whose drive isn't connected
+> - [German](#languages) texts
+> - Repairs: the game menu entries show up on the current Steam client again, and copying a Lutris game keeps its subfolders and long paths intact
+>
+> Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
+
 > **Note:** After copying a Steam game, **restart Steam** (or for an external drive, eject and re-insert it) before the game appears in your library.
 
 ## Features
@@ -62,7 +71,18 @@ English and German, following Steam's language. The file browser and some of the
 
 Uninstall games (or batch-uninstall selected games) with granular control: delete game files, ACF, compatdata, shader cache, and/or workshop content independently.
 
-## Install
+## Install the test version
+
+1. In Decky's settings, turn on **Developer mode**.
+2. Under **Developer**, enter this address at **Install Plugin from URL**. It always leads to the newest test version:
+
+   ```
+   github.com/akrueger90/CopyDeck/releases/download/test/CopyDeck.zip
+   ```
+
+To update later, press **Update CopyDeck** at the bottom of the CopyDeck panel. What changed is listed under [Releases](https://github.com/akrueger90/CopyDeck/releases).
+
+## Install the official version
 
 ### Option A — Install as ZIP (manual)
 
