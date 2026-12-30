@@ -31,6 +31,7 @@ Optional, and off by default. Turn on **Whole Lutris Game Folders** under **Non-
 - **A destination per drive** — Choose the folder for games on each drive. A preview shows where a game will end up.
 - **Collection folders** — Turn them on per drive to put each game in a folder named after its Steam collection, e.g. `Games/<collection>/<game>`. If a game is in several collections, CopyDeck asks which one to use.
 - **Move** — **Show Move** adds a **Move** entry to the menu of Lutris games. The original is removed only once the copy is complete and Lutris uses it.
+- **Sort existing games** — **Sort Lutris Games** in the panel sorts the games in a drive's folder for games into their collection folders.
 
 ### File Browser
 
