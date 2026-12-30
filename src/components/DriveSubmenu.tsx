@@ -37,6 +37,8 @@ import {
 import { formatStorageGb } from "../utils/formatStorage";
 import { forceRefresh } from "../lib/jobNotifier";
 import { resolveConflictMode, type ConflictMode } from "../utils/copyConflicts";
+import { t, tm } from "../lib/i18n";
+import { driveName } from "../lib/driveName";
 
 /**
  * Free/total for a drive row, with optional game size filled in asynchronously.
@@ -61,7 +63,7 @@ function DriveSpaceWithSize({
     return () => { cancelled = true; };
   }, [sizePromise]);
 
-  const freeTotal = `${formatStorageGb(drive.free_gb)} free of ${formatStorageGb(drive.total_gb)}`;
+  const freeTotal = t("{free} free of {total}", { free: formatStorageGb(drive.free_gb), total: formatStorageGb(drive.total_gb) });
   return (
     <span style={{ color: "#888", marginLeft: 16 }}>
       {gameSizeStr && (
@@ -297,7 +299,7 @@ async function queueWithPrompt(
     if (copyWorkshop) extras.push("workshop");
     if (copyCompatdata) extras.push("compatdata");
     const label = extras.length > 0 ? `${game.name} + ${extras.join(" + ")}` : game.name;
-    setTimeout(() => toaster.toast({ title: "Queued", body: label }), 350);
+    setTimeout(() => toaster.toast({ title: t("Queued"), body: label }), 350);
     forceRefresh();
   };
 
@@ -330,10 +332,10 @@ async function queueWithPrompt(
 
   const srcDriveLabel = (() => {
     const p = game.library_path.split("/");
-    if (p[1] === "run" && p[2] === "media") return p[4] ?? p[3] ?? "Source Drive";
-    if (p[1] === "media") return p[3] ?? p[2] ?? "Source Drive";
-    if (p[1] === "home") return "Internal Storage";
-    return p[2] ?? "Source Drive";
+    if (p[1] === "run" && p[2] === "media") return p[4] ?? p[3] ?? t("Source Drive");
+    if (p[1] === "media") return p[3] ?? p[2] ?? t("Source Drive");
+    if (p[1] === "home") return t("Internal Storage");
+    return p[2] ?? t("Source Drive");
   })();
 
   const gameFolderPath = sizes?.installdir
@@ -344,9 +346,9 @@ async function queueWithPrompt(
   type SteamCopyKey = "game" | "workshop" | "compatdata";
   interface SteamCopyItem { key: SteamCopyKey; label: string; path: string; sizeStr: string | null; }
   const allItems: SteamCopyItem[] = [
-    { key: "game", label: "Game files", path: gameFolderPath, sizeStr: gameSizeStr },
-    ...(hasWorkshop ? [{ key: "workshop" as SteamCopyKey, label: "Workshop Content", path: sizes?.workshop_path ?? `${game.library_path}/steamapps/workshop`, sizeStr: workshopSize > 0 ? formatSize(workshopSize) : null }] : []),
-    ...(hasCompatdata ? [{ key: "compatdata" as SteamCopyKey, label: "Compatdata", path: sizes?.compatdata_path ?? `${game.library_path}/steamapps/compatdata`, sizeStr: compatdataSize > 0 ? formatSize(compatdataSize) : null }] : []),
+    { key: "game", label: t("Game files"), path: gameFolderPath, sizeStr: gameSizeStr },
+    ...(hasWorkshop ? [{ key: "workshop" as SteamCopyKey, label: t("Workshop Content"), path: sizes?.workshop_path ?? `${game.library_path}/steamapps/workshop`, sizeStr: workshopSize > 0 ? formatSize(workshopSize) : null }] : []),
+    ...(hasCompatdata ? [{ key: "compatdata" as SteamCopyKey, label: t("Compatdata"), path: sizes?.compatdata_path ?? `${game.library_path}/steamapps/compatdata`, sizeStr: compatdataSize > 0 ? formatSize(compatdataSize) : null }] : []),
   ];
 
   if (!hasWorkshop && !hasCompatdata) {
@@ -387,13 +389,13 @@ async function queueWithPrompt(
     return (
       <ModalRoot onCancel={closeModal}>
         <DialogBody>
-          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>Copy {game.name}</div>
+          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>{t("Copy {name}", { name: game.name })}</div>
           {active.map(item => <ItemCard key={item.key} item={item} inSkipped={false} />)}
           {skippedItems.length > 0 && (
             <div style={{ marginTop: 4 }}>
               <Focusable onActivate={() => setSkippedOpen(v => !v)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}>
                 <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedItems.length})</span>
+                <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedItems.length })}</span>
               </Focusable>
               {skippedOpen && skippedItems.map(item => <ItemCard key={item.key} item={item} inSkipped={true} />)}
             </div>
@@ -416,9 +418,9 @@ async function queueWithPrompt(
                 );
               }}
             >
-              Copy
+              {t("Copy")}
             </DialogButton>
-            <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>Cancel</DialogButton>
+            <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
           </Focusable>
         </DialogFooter>
       </ModalRoot>
@@ -430,7 +432,7 @@ async function queueWithPrompt(
 export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, gameName: string): Promise<void> {
   const [drives, homeDir] = await Promise.all([getDrives(), getHomeDir()]);
   if (drives.length === 0) {
-    toaster.toast({ title: "CopyDeck", body: "No drives found." });
+    toaster.toast({ title: "CopyDeck", body: t("No drives found.") });
     return;
   }
 
@@ -579,7 +581,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
   };
 
   if (targets.length === 0) {
-    toaster.toast({ title: "CopyDeck", body: "No other drives to copy to." });
+    toaster.toast({ title: "CopyDeck", body: t("No other drives to copy to.") });
     return;
   }
 
@@ -662,7 +664,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
   );
 
   showContextMenu(
-    <Menu label="Copy To..." cancelText="Back">
+    <Menu label={t("Copy To...")} cancelText={t("Back")}>
       {targets.map((drive) => {
         const driveRoot = drive.is_internal ? homeDir : drive.path;
         // Use the resolved Lutris install dir for the label when available,
@@ -868,7 +870,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   } else {
                     toaster.toast({
                       title: "CopyDeck",
-                      body: "Can't find the original game folder to copy from (source is the same as the destination). Add it under Non-Steam scan locations.",
+                      body: t("Can't find the original game folder to copy from (source is the same as the destination). Add it under Non-Steam scan locations."),
                     });
                     return;
                   }
@@ -885,7 +887,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   } else {
                     toaster.toast({
                       title: "CopyDeck",
-                      body: "Can't find the original ROM to copy from (source is the same as the destination).",
+                      body: t("Can't find the original ROM to copy from (source is the same as the destination)."),
                     });
                     return;
                   }
@@ -911,7 +913,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   try {
                     const cr = await copyNonSteamCompatdata(appid, dstSteamapps, nonSteamCompatdataSrcPath, conflictMode);
                     if (!cr.success) {
-                      toaster.toast({ title: "Compatdata copy failed", body: cr.error ?? "Unknown error" });
+                      toaster.toast({ title: t("Compatdata copy failed"), body: tm(cr.error ?? "Unknown error") });
                     }
                   } catch {}
                 }
@@ -924,7 +926,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   const jobId = `nonsteam_${appid}_${Date.now()}`;
                   const r = await copyNonSteam(jobId, gameSrc, dstDir, gameName, conflictMode);
                   if (r.success) {
-                    setTimeout(() => toaster.toast({ title: "Queued", body: gameName }), 350);
+                    setTimeout(() => toaster.toast({ title: t("Queued"), body: gameName }), 350);
                     forceRefresh();
                     (async () => {
                       for (let i = 0; i < 1800; i++) {
@@ -997,7 +999,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                               if (currentExe) await addTargetHistory(numericAppid, { ...currentSnapshot, exe: currentExe });
                               stashNonSteamOrigin(appid, dstDir);
                             } catch (e) {
-                              toaster.toast({ title: "Copy done, shortcut update failed", body: String(e) });
+                              toaster.toast({ title: t("Copy done, shortcut update failed"), body: String(e) });
                             }
                             break;
                           } else if (prog.done && prog.error) {
@@ -1007,7 +1009,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                       }
                     })();
                   } else {
-                    toaster.toast({ title: "Copy failed", body: r.error ?? "Unknown error" });
+                    toaster.toast({ title: t("Copy failed"), body: tm(r.error ?? "Unknown error") });
                   }
                 }
 
@@ -1019,7 +1021,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   const romName = romSrc.split("/").pop() ?? "rom";
                   const r2 = await copyNonSteamFile(romJobId, romSrc, romDstPath, romName, conflictMode);
                   if (r2.success) {
-                    setTimeout(() => toaster.toast({ title: "Queued", body: romName }), 400);
+                    setTimeout(() => toaster.toast({ title: t("Queued"), body: romName }), 400);
                     forceRefresh();
                     (async () => {
                       for (let i = 0; i < 1800; i++) {
@@ -1087,7 +1089,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                       }
                     })();
                   } else {
-                    toaster.toast({ title: "Rom copy failed", body: r2.error ?? "Unknown error" });
+                    toaster.toast({ title: t("Rom copy failed"), body: tm(r2.error ?? "Unknown error") });
                   }
                 }
               };
@@ -1161,7 +1163,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   if (destHit) {
                     lutrisSrcDir = destHit;
                   } else {
-                    toaster.toast({ title: "Lutris game not found", body: `Could not locate "${gameName}". Add its folder in Non-Steam scan locations.` });
+                    toaster.toast({ title: t("Lutris game not found"), body: t("Could not locate \"{name}\". Add its folder in Non-Steam scan locations.", { name: gameName }) });
                     return;
                   }
                 }
@@ -1170,7 +1172,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                 // Guard against copying system/flatpak paths — same as non-Steam.
                 const LUTRIS_SYSTEM_PREFIXES = ["/usr", "/app", "/bin", "/lib", "/lib64", "/snap", "/run/host"];
                 if (LUTRIS_SYSTEM_PREFIXES.some(sp => lutrisSrcDir === sp || lutrisSrcDir.startsWith(sp + "/"))) {
-                  toaster.toast({ title: "Can't copy — root path", body: `"${gameName}" resolved to a system path. Check the install_dir in Lutris.` });
+                  toaster.toast({ title: t("Can't copy — root path"), body: t("\"{name}\" resolved to a system path. Check the install_dir in Lutris.", { name: gameName }) });
                   return;
                 }
 
@@ -1216,7 +1218,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   lutConflictMode,
                 );
                 if (r.success) {
-                  setTimeout(() => toaster.toast({ title: "Queued", body: gameName }), 350);
+                  setTimeout(() => toaster.toast({ title: t("Queued"), body: gameName }), 350);
                   forceRefresh();
                   // ── Completion loop ── poll until done, then save history snapshot.
                   // Do NOT update SetShortcutExe / StartDir / LaunchOptions for Lutris —
@@ -1257,7 +1259,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                     }
                   })();
                 } else {
-                  toaster.toast({ title: "Lutris copy failed", body: r.error ?? "Unknown error" });
+                  toaster.toast({ title: t("Lutris copy failed"), body: tm(r.error ?? "Unknown error") });
                 }
               };
 
@@ -1304,7 +1306,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
               const needsModal = (externalRomPath && romDstPath) || isLutrisGame || (!isLutrisGame && hasNonSteamCompatdata);
 
               if (gameIsSystemPath && !isLutrisGame && !externalRomPath) {
-                toaster.toast({ title: "CopyDeck", body: `Game folder not found for "${gameName}" and no ROM detected. Add its location in Non-Steam settings.` });
+                toaster.toast({ title: "CopyDeck", body: t("Game folder not found for \"{name}\" and no ROM detected. Add its location in Non-Steam settings.", { name: gameName }) });
               } else if (!needsModal) {
                 // Nothing extra detected — copy directly
                 if (isLutrisGame) {
@@ -1316,10 +1318,10 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                 // Unified copy modal with skippable cards
                 const getDriveLabel = (path: string) => {
                   const p = path.split("/");
-                  if (p[1] === "run" && p[2] === "media") return p[4] ?? p[3] ?? "Drive";
-                  if (p[1] === "media") return p[3] ?? p[2] ?? "Drive";
-                  if (p[1] === "home") return "Internal Storage";
-                  return p[2] ?? "Drive";
+                  if (p[1] === "run" && p[2] === "media") return p[4] ?? p[3] ?? t("Drive");
+                  if (p[1] === "media") return p[3] ?? p[2] ?? t("Drive");
+                  if (p[1] === "home") return t("Internal Storage");
+                  return p[2] ?? t("Drive");
                 };
 
                 type NSCopyKey = "game" | "rom" | "compatdata" | "prefix";
@@ -1329,24 +1331,24 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
 
                 // ROM — skippable
                 if (externalRomPath && romDstPath) {
-                  copyItems.push({ key: "rom", label: "ROM file", path: externalRomPath, driveLabel: getDriveLabel(externalRomPath), sizeStr: null });
+                  copyItems.push({ key: "rom", label: t("ROM file"), path: externalRomPath, driveLabel: getDriveLabel(externalRomPath), sizeStr: null });
                 }
 
                 // Game folder — skippable; for Lutris use lutrisLabelSrcDir (resolved independently
                 // of gameDir which typically points at the Lutris launcher binary, not the game)
                 if (isLutrisGame ? !!lutrisLabelSrcDir : !gameIsSystemPath) {
                   const gameFolderPath = isLutrisGame ? (lutrisLabelSrcDir ?? resolvedGameDir) : resolvedGameDir;
-                  copyItems.push({ key: "game", label: "Game folder", path: gameFolderPath, driveLabel: getDriveLabel(gameFolderPath), sizeStr: null });
+                  copyItems.push({ key: "game", label: t("Game folder"), path: gameFolderPath, driveLabel: getDriveLabel(gameFolderPath), sizeStr: null });
                 }
 
                 // Lutris prefix — skippable
                 if (isLutrisGame && hasLutrisPrefix) {
-                  copyItems.push({ key: "prefix", label: "Wine prefix", path: lutrisPrefixSrcPath, driveLabel: getDriveLabel(lutrisPrefixSrcPath), sizeStr: null });
+                  copyItems.push({ key: "prefix", label: t("Wine prefix"), path: lutrisPrefixSrcPath, driveLabel: getDriveLabel(lutrisPrefixSrcPath), sizeStr: null });
                 }
 
                 // Non-Steam compatdata — skippable
                 if (!isLutrisGame && hasNonSteamCompatdata) {
-                  copyItems.push({ key: "compatdata", label: "Proton prefix (compatdata)", path: nonSteamCompatdataSrcPath || `${dstSteamapps}/compatdata/${appid}`, driveLabel: getDriveLabel(nonSteamCompatdataSrcPath || dstSteamapps), sizeStr: null });
+                  copyItems.push({ key: "compatdata", label: t("Proton prefix (compatdata)"), path: nonSteamCompatdataSrcPath || `${dstSteamapps}/compatdata/${appid}`, driveLabel: getDriveLabel(nonSteamCompatdataSrcPath || dstSteamapps), sizeStr: null });
                 }
 
                 // Load sizes async inside modal
@@ -1419,10 +1421,10 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                   return (
                     <ModalRoot onCancel={closeModal}>
                       <DialogBody>
-                        <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>Copy {gameName}</div>
+                        <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>{t("Copy {name}", { name: gameName })}</div>
                         {gameIsSystemPath && !isLutrisGame && (
                           <div style={{ fontSize: 11, color: "#ff8a65", background: "rgba(255,80,0,0.1)", borderRadius: 4, padding: "5px 8px", marginBottom: 8 }}>
-                            ⚠ Game uses a system/flatpak launcher — only the ROM can be copied.
+                            ⚠ {t("Game uses a system/flatpak launcher — only the ROM can be copied.")}
                           </div>
                         )}
                         {active.map(item => <ItemCard key={item.key} item={item} inSkipped={false} />)}
@@ -1430,14 +1432,14 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                           <div style={{ marginTop: 4 }}>
                             <Focusable onActivate={() => setSkippedOpen(v => !v)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}>
                               <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                              <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedItems.length})</span>
+                              <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedItems.length })}</span>
                             </Focusable>
                             {skippedOpen && skippedItems.map(item => <ItemCard key={item.key} item={item} inSkipped={true} />)}
                           </div>
                         )}
                         {isLutrisGame && hasLutrisPrefix && (
                           <div style={{ fontSize: 11, color: "#888", marginTop: 6 }}>
-                            If prefix is copied, the Lutris YML prefix path will be updated to the new location.
+                            {t("If prefix is copied, the Lutris YML prefix path will be updated to the new location.")}
                           </div>
                         )}
                       </DialogBody>
@@ -1450,9 +1452,9 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
                             style={{ padding: "6px 10px", fontSize: 12, minHeight: 0, opacity: nothingToCopy ? 0.4 : 1 }}
                             onClick={doCopy}
                           >
-                            Copy
+                            {t("Copy")}
                           </DialogButton>
-                          <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>Cancel</DialogButton>
+                          <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
                         </Focusable>
                       </DialogFooter>
                     </ModalRoot>
@@ -1464,7 +1466,7 @@ export async function showNonSteamDriveSubmenu(appid: string, gameDir: string, g
           >
             <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
               <div style={{ display: "flex", justifyContent: "space-between" }}>
-                <span>{drive.label}</span>
+                <span>{driveName(drive)}</span>
                 <DriveSpaceWithSize drive={drive} sizePromise={nsSizePromise} />
               </div>
               <span style={{ fontSize: 11, color: "#666", marginTop: 2 }}>{dstDir}</span>
@@ -1486,7 +1488,7 @@ export async function showDriveSubmenu(appid: string): Promise<void> {
   if (!game) return;
   const targets = drives.filter((d) => d.path !== game.library_path);
   if (targets.length === 0) {
-    toaster.toast({ title: "CopyDeck", body: "No other drives to copy to." });
+    toaster.toast({ title: "CopyDeck", body: t("No other drives to copy to.") });
     return;
   }
 
@@ -1507,7 +1509,7 @@ export async function showDriveSubmenu(appid: string): Promise<void> {
   });
 
   showContextMenu(
-    <Menu label="Copy To..." cancelText="Back">
+    <Menu label={t("Copy To...")} cancelText={t("Back")}>
       {targets.map((drive) => (
         <MenuItem
           key={drive.path}
@@ -1527,7 +1529,7 @@ export async function showDriveSubmenu(appid: string): Promise<void> {
           }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
-            <span>{drive.label}</span>
+            <span>{driveName(drive)}</span>
             <DriveSpaceWithSize drive={drive} sizePromise={sizePromise} />
           </div>
         </MenuItem>
@@ -1574,7 +1576,7 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
   }
 
   if (gameIsSystemPath) {
-    toaster.toast({ title: "Can't uninstall — root path", body: "Add scan location in Non-Steam settings." });
+    toaster.toast({ title: t("Can't uninstall — root path"), body: t("Add scan location in Non-Steam settings.") });
     return;
   }
 
@@ -1690,11 +1692,11 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
       const root = d.is_internal ? homeDir : d.path;
       return root && path.startsWith(root);
     });
-    return d ? (d.is_internal ? "Internal Storage" : d.label) : "Unknown Drive";
+    return d ? driveName(d) : t("Unknown Drive");
   };
 
   const gameDriveLabel = gamePathExists ? getDriveLabel(resolvedGameDir) : null;
-  const romName = romPath ? romPath.split("/").pop() ?? "ROM" : null;
+  const romName = romPath ? romPath.split("/").pop() ?? t("ROM") : null;
   const romDriveLabel = romPath ? getDriveLabel(romPath) : null;
   const compatdataDriveLabel = compatdataPath ? getDriveLabel(compatdataPath) : null;
   const shadercacheDriveLabel = shadercachePath ? getDriveLabel(shadercachePath) : null;
@@ -1723,10 +1725,10 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
     sizeStr: string | null;
   }
   const allItems: UninstallItem[] = [
-    ...(gamePathExists   ? [{ key: "game"        as ItemKey, label: "Game folder",               path: resolvedGameDir,  driveLabel: gameDriveLabel,        sizeStr: gameSizeStr        }] : []),
-    ...(romPath          ? [{ key: "rom"         as ItemKey, label: "ROM file",                  path: romPath,          driveLabel: romDriveLabel,         sizeStr: romSizeStr         }] : []),
-    ...(compatdataPath   ? [{ key: "compatdata"  as ItemKey, label: "Proton prefix (compatdata)", path: compatdataPath,  driveLabel: compatdataDriveLabel,  sizeStr: compatdataSizeStr  }] : []),
-    ...(shadercachePath  ? [{ key: "shadercache" as ItemKey, label: "Shader cache",              path: shadercachePath,  driveLabel: shadercacheDriveLabel, sizeStr: shadercacheSizeStr }] : []),
+    ...(gamePathExists   ? [{ key: "game"        as ItemKey, label: t("Game folder"),               path: resolvedGameDir,  driveLabel: gameDriveLabel,        sizeStr: gameSizeStr        }] : []),
+    ...(romPath          ? [{ key: "rom"         as ItemKey, label: t("ROM file"),                  path: romPath,          driveLabel: romDriveLabel,         sizeStr: romSizeStr         }] : []),
+    ...(compatdataPath   ? [{ key: "compatdata"  as ItemKey, label: t("Proton prefix (compatdata)"), path: compatdataPath,  driveLabel: compatdataDriveLabel,  sizeStr: compatdataSizeStr  }] : []),
+    ...(shadercachePath  ? [{ key: "shadercache" as ItemKey, label: t("Shader cache"),              path: shadercachePath,  driveLabel: shadercacheDriveLabel, sizeStr: shadercacheSizeStr }] : []),
   ];
 
   const UninstallModal = ({ closeModal }: { closeModal?: () => void }) => {
@@ -1791,10 +1793,10 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
         if (!result.success) errors.push(result.error ?? item.label);
       }
       if (errors.length === 0) {
-        const names = active.map(i => i.key === "game" ? gameName : i.key === "rom" ? (romName ?? "ROM") : i.key === "shadercache" ? "shader cache" : "prefix").join(" + ");
-        toaster.toast({ title: "Uninstalled", body: names });
+        const names = active.map(i => i.key === "game" ? gameName : i.key === "rom" ? (romName ?? t("ROM")) : i.key === "shadercache" ? t("Shader cache") : t("Prefix")).join(" + ");
+        toaster.toast({ title: t("Uninstalled"), body: names });
       } else {
-        toaster.toast({ title: "Uninstall failed", body: errors.join(", ") });
+        toaster.toast({ title: t("Uninstall failed"), body: errors.map(tm).join(", ") });
       }
     };
 
@@ -1802,7 +1804,7 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
       <ModalRoot onCancel={closeModal}>
         <DialogBody>
           <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>
-            Uninstall {gameName}
+            {t("Uninstall {name}", { name: gameName })}
           </div>
 
           {/* Active items */}
@@ -1810,7 +1812,7 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
             ? active.map(item => <ItemCard key={item.key} item={item} inSkipped={false} />)
             : !gamePathExists && (
               <div style={{ marginBottom: 10, padding: "8px 10px", background: "rgba(255,255,255,0.04)", borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}>
-                <div style={{ fontSize: 12, color: "#888" }}>No game files found</div>
+                <div style={{ fontSize: 12, color: "#888" }}>{t("No game files found")}</div>
               </div>
             )
           }
@@ -1823,14 +1825,14 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
                 style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}
               >
                 <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedItems.length})</span>
+                <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedItems.length })}</span>
               </Focusable>
               {skippedOpen && skippedItems.map(item => <ItemCard key={item.key} item={item} inSkipped={true} />)}
             </div>
           )}
 
           <div style={{ fontSize: 12, color: "#e57373", marginTop: 8, textAlign: "center" }}>
-            Deleted files cannot be recovered.
+            {t("Deleted files cannot be recovered.")}
           </div>
         </DialogBody>
 
@@ -1843,17 +1845,17 @@ export async function showNonSteamUninstallMenu(appid: string, gameDir: string, 
               style={{ padding: "6px 10px", fontSize: 12, minHeight: 0, opacity: nothingToDelete ? 0.4 : 1 }}
               onClick={doUninstall}
             >
-              Uninstall
+              {t("Uninstall")}
             </DialogButton>
             <DialogButton
               style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }}
               onClick={() => closeModal?.()}
             >
-              Cancel
+              {t("Cancel")}
             </DialogButton>
             {romPath && (
               <div style={{ fontSize: 10, color: "#666", lineHeight: 1.4, textAlign: "center" }}>
-                ROM = Game File (Launch Options Path) · Game Folder = Target Directory Path
+                {t("ROM = Game File (Launch Options Path) · Game Folder = Target Directory Path")}
               </div>
             )}
           </Focusable>
@@ -1871,7 +1873,7 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
   // ── Detect Lutris game info ───────────────────────────────────────────────
   const lutrisResult = await detectLutrisShortcut(appid).catch(() => null);
   if (!lutrisResult?.is_lutris || !lutrisResult.game_info) {
-    toaster.toast({ title: "CopyDeck", body: "Lutris game info not found." });
+    toaster.toast({ title: "CopyDeck", body: t("Lutris game info not found.") });
     return;
   }
   const info = lutrisResult.game_info;
@@ -1884,7 +1886,7 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
   let resolvedGameDir = gameDir;
 
   if (gameDir && isSystemPath(gameDir)) {
-    toaster.toast({ title: "Can't uninstall — root path", body: "Lutris install_dir points to a system path." });
+    toaster.toast({ title: t("Can't uninstall — root path"), body: t("Lutris install_dir points to a system path.") });
     return;
   }
 
@@ -1918,7 +1920,7 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
   ]);
 
   if (!gameExists && !prefixExists) {
-    toaster.toast({ title: "CopyDeck", body: `No files found for "${gameName}".` });
+    toaster.toast({ title: "CopyDeck", body: t("No files found for \"{name}\".", { name: gameName }) });
     return;
   }
 
@@ -1928,7 +1930,7 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
       const root = d.is_internal ? homeDir : d.path;
       return root && path.startsWith(root);
     });
-    return d ? (d.is_internal ? "Internal Storage" : d.label) : "Unknown Drive";
+    return d ? driveName(d) : t("Unknown Drive");
   };
 
   // ── Sizes ─────────────────────────────────────────────────────────────────
@@ -1951,8 +1953,8 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
   type LutrisItemKey = "game" | "prefix";
   interface LutrisUninstallItem { key: LutrisItemKey; label: string; path: string; driveLabel: string | null; sizeStr: string | null; }
   const lutrisItems: LutrisUninstallItem[] = [
-    ...(gameExists   ? [{ key: "game"   as LutrisItemKey, label: "Game folder", path: resolvedGameDir, driveLabel: gameDriveLabel,   sizeStr: gameSizeStr   }] : []),
-    ...(prefixExists ? [{ key: "prefix" as LutrisItemKey, label: "Wine prefix", path: prefixDir,       driveLabel: prefixDriveLabel, sizeStr: prefixSizeStr }] : []),
+    ...(gameExists   ? [{ key: "game"   as LutrisItemKey, label: t("Game folder"), path: resolvedGameDir, driveLabel: gameDriveLabel,   sizeStr: gameSizeStr   }] : []),
+    ...(prefixExists ? [{ key: "prefix" as LutrisItemKey, label: t("Wine prefix"), path: prefixDir,       driveLabel: prefixDriveLabel, sizeStr: prefixSizeStr }] : []),
   ];
 
   const LutrisUninstallModal = ({ closeModal }: { closeModal?: () => void }) => {
@@ -1988,21 +1990,21 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
     return (
       <ModalRoot onCancel={closeModal}>
         <DialogBody>
-          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>Uninstall {gameName}</div>
+          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 12 }}>{t("Uninstall {name}", { name: gameName })}</div>
           {active.length > 0
             ? active.map(item => <ItemCard key={item.key} item={item} inSkipped={false} />)
-            : <div style={{ marginBottom: 10, padding: "8px 10px", background: "rgba(255,255,255,0.04)", borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}><div style={{ fontSize: 12, color: "#888" }}>No game files found</div></div>
+            : <div style={{ marginBottom: 10, padding: "8px 10px", background: "rgba(255,255,255,0.04)", borderRadius: 6, border: "1px solid rgba(255,255,255,0.08)" }}><div style={{ fontSize: 12, color: "#888" }}>{t("No game files found")}</div></div>
           }
           {skippedItems.length > 0 && (
             <div style={{ marginTop: 4 }}>
               <Focusable onActivate={() => setSkippedOpen(v => !v)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}>
                 <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedItems.length})</span>
+                <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedItems.length })}</span>
               </Focusable>
               {skippedOpen && skippedItems.map(item => <ItemCard key={item.key} item={item} inSkipped={true} />)}
             </div>
           )}
-          <div style={{ fontSize: 12, color: "#e57373", marginTop: 8, textAlign: "center" }}>Deleted files cannot be recovered.</div>
+          <div style={{ fontSize: 12, color: "#e57373", marginTop: 8, textAlign: "center" }}>{t("Deleted files cannot be recovered.")}</div>
         </DialogBody>
         <DialogFooter>
           <Focusable flow-children="right" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -2018,15 +2020,15 @@ export async function showLutrisUninstallMenu(appid: string, gameName: string): 
                 const r = await doDeleteLutris(doGame, doPrefix);
                 if (r.success) {
                   const label = [doGame && gameName, doPrefix && "prefix"].filter(Boolean).join(" + ");
-                  toaster.toast({ title: "Uninstalled", body: label });
+                  toaster.toast({ title: t("Uninstalled"), body: label });
                 } else {
-                  toaster.toast({ title: "Uninstall failed", body: r.error ?? "Unknown error" });
+                  toaster.toast({ title: t("Uninstall failed"), body: tm(r.error ?? "Unknown error") });
                 }
               }}
             >
-              Uninstall
+              {t("Uninstall")}
             </DialogButton>
-            <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>Cancel</DialogButton>
+            <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
           </Focusable>
         </DialogFooter>
       </ModalRoot>

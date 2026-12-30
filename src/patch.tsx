@@ -28,10 +28,10 @@ function formatSize(bytes: number): string {
 
 function driveLabel(path: string): string {
   const p = path.split("/");
-  if (p[1] === "run" && p[2] === "media") return p[4] ?? p[3] ?? "Drive";
-  if (p[1] === "media") return p[3] ?? p[2] ?? "Drive";
-  if (p[1] === "home") return "Internal";
-  return p[2] ?? "Drive";
+  if (p[1] === "run" && p[2] === "media") return p[4] ?? p[3] ?? t("Drive");
+  if (p[1] === "media") return p[3] ?? p[2] ?? t("Drive");
+  if (p[1] === "home") return t("Internal");
+  return p[2] ?? t("Drive");
 }
 
 // Returns [label, isHome, relativePath] for a history exe/install path.
@@ -40,7 +40,7 @@ function driveLabel(path: string): string {
 function parseDrivePath(exePath: string): { label: string; isHome: boolean; rel: string } {
   const p = exePath.split("/");
   let driveRoot = "";
-  let label = "Drive";
+  let label = t("Drive");
   let isHome = false;
   if (p[1] === "run" && p[2] === "media" && p[4]) {
     driveRoot = "/" + p.slice(1, 5).join("/");
@@ -110,7 +110,7 @@ try {
 } catch {}
 // Also fire immediately in case the user is already logged in when the plugin loads
 _loadShortcutDirs();
-import { t } from "./lib/i18n";
+import { t, tm } from "./lib/i18n";
 import { canOfferMove, offerGameFolders, showLutrisError } from "./components/GameFolders";
 import { showDriveSubmenu, showNonSteamDriveSubmenu, showNonSteamUninstallMenu, showLutrisUninstallMenu } from "./components/DriveSubmenu";
 
@@ -307,7 +307,7 @@ const runUninstall = async (
   if (result.success && (!result.errors || result.errors.length === 0)) {
     toaster.toast({ title: t("Uninstalled"), body: gameName });
   } else {
-    const errMsg = result.errors?.[0]?.error ?? t("Unknown error");
+    const errMsg = tm(result.errors?.[0]?.error ?? "Unknown error");
     toaster.toast({ title: t("Uninstall failed"), body: errMsg });
   }
 
@@ -361,9 +361,9 @@ const showUninstallConfirm = (
     const s = sizes; // narrowed non-null reference for use inside array literals
     const allItems: SteamItem[] = [
       { key: "game",        label: t("Game files"),   path: fullGamePath, sizeStr: s ? formatSize(s.game) : null },
-      ...(s && s.compatdata  > 0 ? [{ key: "compatdata"  as SteamKey, label: "Compatdata",   path: s.compatdata_path  || `${libraryPath}/steamapps/compatdata`,  sizeStr: formatSize(s.compatdata)  }] : []),
+      ...(s && s.compatdata  > 0 ? [{ key: "compatdata"  as SteamKey, label: t("Compatdata"),   path: s.compatdata_path  || `${libraryPath}/steamapps/compatdata`,  sizeStr: formatSize(s.compatdata)  }] : []),
       ...(s && s.shadercache > 0 ? [{ key: "shadercache" as SteamKey, label: t("Shader cache"), path: s.shadercache_path || `${libraryPath}/steamapps/shadercache`, sizeStr: formatSize(s.shadercache) }] : []),
-      ...(s && s.workshop    > 0 ? [{ key: "workshop"    as SteamKey, label: "Workshop",      path: s.workshop_path    || `${libraryPath}/steamapps/workshop`,    sizeStr: formatSize(s.workshop)    }] : []),
+      ...(s && s.workshop    > 0 ? [{ key: "workshop"    as SteamKey, label: t("Workshop"),      path: s.workshop_path    || `${libraryPath}/steamapps/workshop`,    sizeStr: formatSize(s.workshop)    }] : []),
     ];
 
     const toggle = (key: SteamKey) => setSkipped(prev => { const n = new Set(prev); n.has(key) ? n.delete(key) : n.add(key); return n; });
@@ -647,7 +647,7 @@ const applyShortcutTarget = async (appid: number, snapshot: TargetSnapshot) => {
       if (result.success) {
         toaster.toast({ title: t("Lutris paths restored"), body: exePath });
       } else {
-        toaster.toast({ title: t("Lutris restore failed"), body: (result.errors ?? []).join(", ") || t("Unknown error") });
+        toaster.toast({ title: t("Lutris restore failed"), body: (result.errors ?? []).map(tm).join(", ") || t("Unknown error") });
       }
     } catch (e) {
       toaster.toast({ title: t("Lutris restore failed"), body: String(e) });

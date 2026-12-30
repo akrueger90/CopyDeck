@@ -40,6 +40,8 @@ import { formatSize, formatStorageGb } from "../utils/formatStorage";
 import { subscribeToProgress } from "../lib/jobNotifier";
 import { LutrisBulkSection } from "./LutrisBulkSection";
 import type { BatchJob } from "./MultiSelectPanel";
+import { t, tm } from "../lib/i18n";
+import { driveName } from "../lib/driveName";
 
 const rowBorder = "1px solid rgba(255,255,255,0.06)";
 
@@ -490,8 +492,8 @@ export function CopyGamesMenu({
       if (alreadyThere.length > 0) {
         const names = alreadyThere.length === 1
           ? alreadyThere[0].name
-          : `${alreadyThere.length} games`;
-        toaster.toast({ title: "Already on drive", body: `${names} already on destination` });
+          : t("{count} games", { count: alreadyThere.length });
+        toaster.toast({ title: t("Already on drive"), body: t("{name} already on destination", { name: names }) });
       }
       closeModal?.();
       return;
@@ -530,26 +532,26 @@ export function CopyGamesMenu({
       const srcDriveLabel = (() => {
         const lib = list[0]?.library_path ?? "";
         const d = drives.find((dr) => lib.startsWith(dr.is_internal ? "/home" : dr.path));
-        return d ? (d.is_internal ? "Internal Storage" : d.label) : "Source Drive";
+        return d ? driveName(d) : t("Source Drive");
       })();
 
       type BatchKey = "game" | "workshop" | "compatdata";
       interface BatchItem { key: BatchKey; label: string; path: string; sizeStr: string | null; }
       const batchItems: BatchItem[] = [
-        { key: "game", label: "Game files",
+        { key: "game", label: t("Game files"),
           path: list.length === 1
             ? (list[0].library_path + "/steamapps/common")
-            : `${list.length} games`,
+            : t("{count} games", { count: list.length }),
           sizeStr: totalGame > 0 ? formatSize(totalGame) : null },
-        ...(hasWorkshop ? [{ key: "workshop" as BatchKey, label: "Workshop Content",
+        ...(hasWorkshop ? [{ key: "workshop" as BatchKey, label: t("Workshop Content"),
           path: withWorkshop.length === 1
             ? (gameSizes[withWorkshop[0].appid]?.workshop_path ?? `${withWorkshop[0].library_path}/steamapps/workshop`)
-            : `${withWorkshop.length} games`,
+            : t("{count} games", { count: withWorkshop.length }),
           sizeStr: totalWs > 0 ? formatSize(totalWs) : null }] : []),
-        ...(hasCompatdata ? [{ key: "compatdata" as BatchKey, label: "Compatdata",
+        ...(hasCompatdata ? [{ key: "compatdata" as BatchKey, label: t("Compatdata"),
           path: withCompatdata.length === 1
             ? (gameSizes[withCompatdata[0].appid]?.compatdata_path ?? `${withCompatdata[0].library_path}/steamapps/compatdata`)
-            : `${withCompatdata.length} games`,
+            : t("{count} games", { count: withCompatdata.length }),
           sizeStr: totalCd > 0 ? formatSize(totalCd) : null }] : []),
       ];
 
@@ -613,13 +615,13 @@ export function CopyGamesMenu({
           }));
           const dstLabel = (() => {
             const d = drives.find((dr) => drivePath.startsWith(dr.is_internal ? "/home" : dr.path));
-            return d ? (d.is_internal ? "Internal Storage" : d.label) : "destination";
+            return d ? driveName(d) : t("destination");
           })();
           await onStartBatch(jobs);
           const count = jobs.length;
           toaster.toast({
-            title: "Copy queued",
-            body: count === 1 ? `${jobs[0].name} → ${dstLabel}` : `${count} games → ${dstLabel}`,
+            title: t("Copy queued"),
+            body: count === 1 ? `${jobs[0].name} → ${dstLabel}` : `${t("{count} games", { count })} → ${dstLabel}`,
           });
           setSelected(new Set());
         };
@@ -638,7 +640,7 @@ export function CopyGamesMenu({
           </Focusable>
         );
 
-        const title = list.length === 1 ? `Copy ${list[0].name}` : `Copy ${list.length} games`;
+        const title = list.length === 1 ? t("Copy {name}", { name: list[0].name }) : t("Copy {count} games", { count: list.length });
 
         return (
           <ModalRoot onCancel={closeModal}>
@@ -649,7 +651,7 @@ export function CopyGamesMenu({
                 <div style={{ marginTop: 4 }}>
                   <Focusable onActivate={() => setSkippedOpen(v => !v)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}>
                     <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                    <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedItems.length})</span>
+                    <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedItems.length })}</span>
                   </Focusable>
                   {skippedOpen && skippedItems.map(item => <ItemCard key={item.key} item={item} inSkipped={true} />)}
                 </div>
@@ -664,9 +666,9 @@ export function CopyGamesMenu({
                   style={{ padding: "6px 10px", fontSize: 12, minHeight: 0, opacity: nothingToCopy ? 0.4 : 1 }}
                   onClick={doCopy}
                 >
-                  Copy
+                  {t("Copy")}
                 </DialogButton>
-                <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>Cancel</DialogButton>
+                <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
               </Focusable>
             </DialogFooter>
           </ModalRoot>
@@ -679,17 +681,16 @@ export function CopyGamesMenu({
   const showDrivePicker = () => {
     if (selected.size === 0 || drives.length === 0) return;
     showContextMenu(
-      <Menu label="Copy to drive..." cancelText="Back">
+      <Menu label={t("Copy to drive...")} cancelText={t("Back")}>
         {sortedDrives.map((drive) => (
           <MenuItem
             key={drive.path}
             onSelected={() => copySelectedTo(drive.path)}
           >
             <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
-              <span>{drive.label}</span>
+              <span>{driveName(drive)}</span>
               <span style={{ color: "#888", marginLeft: 16 }}>
-                {formatStorageGb(drive.free_gb)} free of{" "}
-                {formatStorageGb(drive.total_gb)}
+                {t("{free} free of {total}", { free: formatStorageGb(drive.free_gb), total: formatStorageGb(drive.total_gb) })}
               </span>
             </div>
           </MenuItem>
@@ -726,12 +727,12 @@ export function CopyGamesMenu({
 
     const getDriveLabel = (libraryPath: string) => {
       const d = drives.find((dr) => libraryPath.startsWith(dr.is_internal ? "/home" : dr.path));
-      return d ? (d.is_internal ? "Internal Storage" : d.label) : "Storage";
+      return d ? driveName(d) : t("Storage");
     };
 
     const title = selectedGames.length === 1
-      ? `Uninstall ${selectedGames[0].name}`
-      : `Uninstall ${selectedGames.length} Games`;
+      ? t("Uninstall {name}", { name: selectedGames[0].name })
+      : t("Uninstall {count} Games", { count: selectedGames.length });
 
     const SteamUninstallModal = ({ closeModal }: { closeModal?: () => void }) => {
       const [skipped, setSkipped] = useState<Set<string>>(new Set());
@@ -800,9 +801,9 @@ export function CopyGamesMenu({
         Promise.resolve(uninstallGames(jobs)).then((result) => {
           const count = jobGames.length;
           if (result.success && (!result.errors || result.errors.length === 0)) {
-            toaster.toast({ title: "Uninstalled", body: count === 1 ? jobGames[0].name : `${count} games uninstalled` });
+            toaster.toast({ title: t("Uninstalled"), body: count === 1 ? jobGames[0].name : t("{count} games uninstalled", { count }) });
           } else {
-            toaster.toast({ title: "Uninstall failed", body: result.errors?.[0]?.error ?? "Unknown error" });
+            toaster.toast({ title: t("Uninstall failed"), body: tm(result.errors?.[0]?.error ?? "Unknown error") });
           }
           if (uninstallOpts.files) {
             for (const g of jobGames) {
@@ -849,18 +850,18 @@ export function CopyGamesMenu({
               <div style={{ marginTop: 4 }}>
                 <Focusable onActivate={() => setSkippedOpen(v => !v)} style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 2px", cursor: "pointer", outline: "none" }}>
                   <span style={{ fontSize: 11, color: "#888" }}>{skippedOpen ? "▼" : "▶"}</span>
-                  <span style={{ fontSize: 11, color: "#888" }}>Skipped ({skippedGames.length})</span>
+                  <span style={{ fontSize: 11, color: "#888" }}>{t("Skipped ({count})", { count: skippedGames.length })}</span>
                 </Focusable>
                 {skippedOpen && skippedGames.map(g => <GameCard key={g.appid} g={g} inSkipped={true} />)}
               </div>
             )}
             {overflowCount > 0 && (
               <div style={{ fontSize: 11, color: "#888", padding: "4px 10px" }}>
-                + {overflowCount} more game{overflowCount === 1 ? "" : "s"}
+                {overflowCount === 1 ? t("+ 1 more game") : t("+ {count} more games", { count: overflowCount })}
               </div>
             )}
-            <div style={{ fontSize: 12, color: "#e57373", marginTop: 8 }}>Deleted files cannot be recovered.</div>
-            <div style={{ fontSize: 12, color: "#aaa", marginTop: 4 }}>Note: Steam must be restarted to reflect the change. If the game was on an external drive, eject and re-insert it instead.</div>
+            <div style={{ fontSize: 12, color: "#e57373", marginTop: 8 }}>{t("Deleted files cannot be recovered.")}</div>
+            <div style={{ fontSize: 12, color: "#aaa", marginTop: 4 }}>{t("Note: Steam must be restarted to reflect the change. If the game was on an external drive, eject and re-insert it instead.")}</div>
           </DialogBody>
           <DialogFooter>
             <Focusable flow-children="right" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -871,9 +872,9 @@ export function CopyGamesMenu({
                 style={{ padding: "6px 10px", fontSize: 12, minHeight: 0, opacity: nothingToDelete ? 0.4 : 1 }}
                 onClick={doFilteredUninstall}
               >
-                Uninstall
+                {t("Uninstall")}
               </DialogButton>
-              <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>Cancel</DialogButton>
+              <DialogButton style={{ padding: "6px 10px", fontSize: 12, minHeight: 0 }} onClick={() => closeModal?.()}>{t("Cancel")}</DialogButton>
             </Focusable>
           </DialogFooter>
         </ModalRoot>
@@ -981,9 +982,9 @@ export function CopyGamesMenu({
     }
     const count = selectedOrphanList.length;
     if (errors.length === 0) {
-      toaster.toast({ title: "Cleaned up", body: `${count} orphaned ${count === 1 ? "entry" : "entries"} removed` });
+      toaster.toast({ title: t("Cleaned up"), body: count === 1 ? t("1 orphaned entry removed") : t("{count} orphaned entries removed", { count }) });
     } else {
-      toaster.toast({ title: "Cleanup errors", body: errors[0] });
+      toaster.toast({ title: t("Cleanup errors"), body: tm(errors[0]) });
     }
     setSelectedOrphans(new Set());
     // Re-scan cache orphans (per-drive) if any were cleaned
@@ -1037,10 +1038,12 @@ export function CopyGamesMenu({
     const sizeStr = totalOrphanSize > 0 ? ` (~${formatSize(totalOrphanSize)})` : "";
     showModal(
       <ConfirmModal
-        strTitle="Clean Up?"
-        strDescription={`Remove ${count} ${count === 1 ? "entry" : "entries"}${sizeStr}? This cannot be undone.`}
-        strOKButtonText="Clean Up"
-        strCancelButtonText="Cancel"
+        strTitle={t("Clean Up?")}
+        strDescription={count === 1
+        ? t("Remove 1 entry{size}? This cannot be undone.", { size: sizeStr })
+        : t("Remove {count} entries{size}? This cannot be undone.", { count, size: sizeStr })}
+        strOKButtonText={t("Clean Up")}
+        strCancelButtonText={t("Cancel")}
         onOK={doOrphanCleanup}
       />,
       window
@@ -1095,7 +1098,7 @@ export function CopyGamesMenu({
             disabled={!canCopy}
             style={{ flex: 1 }}
           >
-            Copy to Drive{selectedCount > 0 ? ` (${selectedCount})` : ""}
+            {t("Copy to Drive")}{selectedCount > 0 ? ` (${selectedCount})` : ""}
           </DialogButton>
           <DialogButton
             className="cdeck-btn-uninstall"
@@ -1108,7 +1111,7 @@ export function CopyGamesMenu({
               border: canUninstall ? "1px solid #c0392b" : undefined,
             }}
           >
-            Uninstall
+            {t("Uninstall")}
             {selectedCount > 0
               ? ` (${selectedCount}${totalUninstallSize > 0 ? ` · ~${formatSize(totalUninstallSize)}` : ""})`
               : ""}
@@ -1120,14 +1123,14 @@ export function CopyGamesMenu({
           <Focusable>
             <DialogButton
               onClick={() => showContextMenu(
-                <Menu label="Sort by" cancelText="Back">
+                <Menu label={t("Sort by")} cancelText={t("Back")}>
                   {(["alpha", "size", "appid", "compatdata", "workshop"] as const).map((mode) => {
                     const labels: Record<string, string> = {
-                      alpha: "Alphabetically",
-                      size: "Size",
-                      appid: "App ID",
-                      compatdata: "Compatdata",
-                      workshop: "Workshop",
+                      alpha: t("Alphabetically"),
+                      size: t("Size"),
+                      appid: t("App ID"),
+                      compatdata: t("Compatdata"),
+                      workshop: t("Workshop"),
                     };
                     return (
                       <MenuItem key={mode} onSelected={() => setSortMode(mode)}>
@@ -1140,7 +1143,7 @@ export function CopyGamesMenu({
               )}
               style={{ width: "100%", fontSize: 12 }}
             >
-              Sort by: {sortMode === "alpha" ? "Alphabetically" : sortMode === "size" ? "Size" : sortMode === "appid" ? "App ID" : sortMode === "compatdata" ? "Compatdata" : "Workshop"}
+              {t("Sort by")}: {t(sortMode === "alpha" ? "Alphabetically" : sortMode === "size" ? "Size" : sortMode === "appid" ? "App ID" : sortMode === "compatdata" ? "Compatdata" : "Workshop")}
             </DialogButton>
           </Focusable>
         </div>
@@ -1159,7 +1162,7 @@ export function CopyGamesMenu({
                   border: "1px solid #fa5252",
                 }}
               >
-                Clean Up ({selectedOrphanList.length}
+                {t("Clean Up")} ({selectedOrphanList.length}
                 {totalOrphanSize > 0 ? ` · ~${formatSize(totalOrphanSize)}` : ""})
               </DialogButton>
             </Focusable>
@@ -1170,7 +1173,7 @@ export function CopyGamesMenu({
         <PanelSectionRow>
           <Focusable style={{ marginBottom: 8 }}>
             <TextField
-              label="Search games"
+              label={t("Search games")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               style={{ width: "100%", boxSizing: "border-box" }}
@@ -1179,7 +1182,7 @@ export function CopyGamesMenu({
         </PanelSectionRow>
 
         <div style={{ fontSize: 11, color: "#666", marginBottom: 8, textAlign: "center" }}>
-          A = select · B = collapse / close
+          {t("A = select · B = collapse / close")}
         </div>
 
         {/* ── Drive + game list ── */}
@@ -1193,7 +1196,7 @@ export function CopyGamesMenu({
             letterSpacing: "0.05em",
           }}
         >
-          Drives
+          {t("Drives")}
         </div>
 
         {sortedDrives.map((drive, driveIndex) => {
@@ -1239,15 +1242,12 @@ export function CopyGamesMenu({
                 <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#aaa" }}>
                   {isExpanded ? "▼" : "▶"}
                 </span>
-                <span style={{ flex: 1, fontWeight: 500 }}>{drive.label}</span>
+                <span style={{ flex: 1, fontWeight: 500 }}>{driveName(drive)}</span>
                 <span style={{ flexShrink: 0, fontSize: 11, color: "#888" }}>
-                  {formatStorageGb(drive.free_gb)} free
+                  {t("{size} free", { size: formatStorageGb(drive.free_gb) })}
                 </span>
                 <span style={{ flexShrink: 0, fontSize: 11, color: "#666", marginLeft: 8 }}>
-                  {searchLower
-                    ? `${filteredGames.length}/${driveGames.length}`
-                    : driveGames.length}{" "}
-                  games
+                  {t("{count} games", { count: searchLower ? `${filteredGames.length}/${driveGames.length}` : driveGames.length })}
                 </span>
               </Focusable>
 
@@ -1284,10 +1284,10 @@ export function CopyGamesMenu({
                     </span>
                     <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>
                       {orphanIsLoading
-                        ? "Scanning orphaned entries..."
+                        ? t("Scanning orphaned entries...")
                         : orphans
-                        ? `Orphaned Steam Entries (${totalOrphans})`
-                        : "Scan Orphaned Steam Entries"}
+                        ? t("Orphaned Steam Entries ({count})", { count: totalOrphans })
+                        : t("Scan Orphaned Steam Entries")}
                     </span>
                     {orphans && totalOrphans > 0 && (
                       <span style={{ fontSize: 11, color: "#e65100" }}>⚠</span>
@@ -1299,7 +1299,7 @@ export function CopyGamesMenu({
                     <div style={{ paddingLeft: 8, marginLeft: 4, marginBottom: 6, borderLeft: "2px solid rgba(230,81,0,0.2)" }}>
                       {totalOrphans === 0 ? (
                         <div style={{ fontSize: 12, color: "#666", padding: "6px 12px" }}>
-                          No orphaned entries found.
+                          {t("No orphaned entries found.")}
                         </div>
                       ) : (
                         <>
@@ -1318,7 +1318,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#e65100" }}>{cacheCdExpanded ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>Orphaned Compatdata ({cdOrphans.length})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>{t("Orphaned Compatdata")} ({cdOrphans.length})</span>
                                   <span style={{ fontSize: 11, color: "#e65100" }}>{formatSize(totalCdSize)}</span>
                                 </Focusable>
                                 {cacheCdExpanded && (
@@ -1356,7 +1356,7 @@ export function CopyGamesMenu({
                             const scOrphans = driveCacheOrphans.filter(o => o.has_shadercache);
                             const totalScSize = scOrphans.reduce((n, o) => n + o.shadercache_size, 0);
                             if (cacheOrphansLoading.has(drive.path)) return (
-                              <div style={{ fontSize: 11, color: "#888", padding: "5px 12px" }}>Scanning caches...</div>
+                              <div style={{ fontSize: 11, color: "#888", padding: "5px 12px" }}>{t("Scanning caches...")}</div>
                             );
                             if (scOrphans.length === 0) return null;
                             return (
@@ -1369,7 +1369,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#e65100" }}>{cacheScExpanded ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>Orphaned Shader Cache ({scOrphans.length})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>{t("Orphaned Shader Cache")} ({scOrphans.length})</span>
                                   <span style={{ fontSize: 11, color: "#e65100" }}>{formatSize(totalScSize)}</span>
                                 </Focusable>
                                 {cacheScExpanded && (
@@ -1430,7 +1430,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#e65100" }}>{isExp ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>Orphaned Workshop ({totalCount})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>{t("Orphaned Workshop")} ({totalCount})</span>
                                   {totalWsSize > 0 && <span style={{ fontSize: 11, color: "#e65100" }}>{formatSize(totalWsSize)}</span>}
                                 </Focusable>
                                 {isExp && (
@@ -1438,10 +1438,10 @@ export function CopyGamesMenu({
 
                                     {/* ── No Game Installed, Workshop Content Exists ── */}
                                     <div style={{ fontSize: 10, color: "#e65100", padding: "4px 8px 2px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                                      — No Game Installed, Workshop Content Exists
+                                      — {t("No Game Installed, Workshop Content Exists")}
                                     </div>
                                     {noGameWsItems.length === 0 ? (
-                                      <div style={{ fontSize: 11, color: "#666", padding: "4px 12px 6px" }}>None</div>
+                                      <div style={{ fontSize: 11, color: "#666", padding: "4px 12px 6px" }}>{t("None")}</div>
                                     ) : noGameWsItems.map((o) => {
                                       const key = wsNoAcfKey(o);
                                       const isSel = selectedOrphans.has(key);
@@ -1466,10 +1466,10 @@ export function CopyGamesMenu({
 
                                     {/* ── Workshop Content, No ACF (game is installed) ── */}
                                     <div style={{ fontSize: 10, color: "#888", padding: "8px 8px 2px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                                      — Workshop Content, No ACF
+                                      — {t("Workshop Content, No ACF")}
                                     </div>
                                     {gameInstalledWsItems.length === 0 ? (
-                                      <div style={{ fontSize: 11, color: "#666", padding: "4px 12px 6px" }}>None</div>
+                                      <div style={{ fontSize: 11, color: "#666", padding: "4px 12px 6px" }}>{t("None")}</div>
                                     ) : gameInstalledWsItems.map((o) => {
                                       const key = wsNoAcfKey(o);
                                       const isSel = selectedOrphans.has(key);
@@ -1494,10 +1494,10 @@ export function CopyGamesMenu({
 
                                     {/* ── ACF, No Workshop Content ── */}
                                     <div style={{ fontSize: 10, color: "#888", padding: "8px 8px 2px", textTransform: "uppercase", letterSpacing: "0.05em" }}>
-                                      — ACF, No Workshop Content
+                                      — {t("ACF, No Workshop Content")}
                                     </div>
                                     {acfNoWsItems.length === 0 ? (
-                                      <div style={{ fontSize: 11, color: "#666", padding: "4px 12px 6px" }}>None</div>
+                                      <div style={{ fontSize: 11, color: "#666", padding: "4px 12px 6px" }}>{t("None")}</div>
                                     ) : acfNoWsItems.map((o) => {
                                       const key = acfNoWorkshopKey(o, drive.path);
                                       const isSel = selectedOrphans.has(key);
@@ -1516,7 +1516,7 @@ export function CopyGamesMenu({
                                             <div style={{ fontSize: 10, color: "#555" }}>{o.appid}</div>
                                           </div>
                                           <span style={{ flexShrink: 0, fontSize: 11, color: "#888" }}>
-                                            {o.game_installed ? "ACF only" : "No game install"}
+                                            {o.game_installed ? t("ACF only") : t("No game install")}
                                           </span>
                                         </Focusable>
                                       );
@@ -1545,7 +1545,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#e65100" }}>{isExp ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>Manifest present, no game folder ({orphans.acf_no_folder.length})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>{t("Manifest present, no game folder")} ({orphans.acf_no_folder.length})</span>
                                 </Focusable>
                                 {isExp && (
                                   <div style={{ paddingLeft: 8, marginLeft: 4, borderLeft: "2px solid rgba(230,81,0,0.2)" }}>
@@ -1582,24 +1582,27 @@ export function CopyGamesMenu({
                                         <div style={{ fontSize: 10, color: "#555" }}>{o.appid}</div>
                                       </div>
                                       <span style={{ flexShrink: 0, fontSize: 11, color: "#fa5252" }}>
-                                        no game folder
+                                        {t("no game folder")}
                                       </span>
                                     </div>
                                     {isSel && (
                                       <div style={{ marginTop: 5, marginLeft: 26, padding: "5px 8px", background: "rgba(0,0,0,0.25)", borderRadius: 4 }}>
                                         {sz?.loading ? (
-                                          <div style={{ fontSize: 11, color: "#666" }}>Loading sizes...</div>
+                                          <div style={{ fontSize: 11, color: "#666" }}>{t("Loading sizes...")}</div>
                                         ) : sizesData ? (
                                           <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                            <SizeRow label="Game files" bytes={0} redZero />
-                                            <SizeRow label="Compatdata" bytes={sizesData.compatdata_size} />
-                                            <SizeRow label="Shader cache" bytes={sizesData.shadercache_size} />
+                                            <SizeRow label={t("Game files")} bytes={0} redZero />
+                                            <SizeRow label={t("Compatdata")} bytes={sizesData.compatdata_size} />
+                                            <SizeRow label={t("Shader cache")} bytes={sizesData.shadercache_size} />
                                             <div style={{ fontSize: 10, color: "#888", marginTop: 2 }}>
-                                              Cleanup will delete: manifest{sizesData.compatdata_size > 0 ? ", compatdata" : ""}{sizesData.shadercache_size > 0 ? ", shader cache" : ""}
+                                              {t("Cleanup will delete: {items}", {
+                                                items: [t("manifest"), sizesData.compatdata_size > 0 && t("Compatdata"), sizesData.shadercache_size > 0 && t("Shader cache")]
+                                                  .filter(Boolean).join(", "),
+                                              })}
                                             </div>
                                           </div>
                                         ) : (
-                                          <div style={{ fontSize: 11, color: "#666" }}>Loading...</div>
+                                          <div style={{ fontSize: 11, color: "#666" }}>{t("Loading...")}</div>
                                         )}
                                       </div>
                                     )}
@@ -1630,7 +1633,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#e65100" }}>{isExp ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>Game folder present, no manifest ({orphans.folder_no_acf.length})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#ffcc80" }}>{t("Game folder present, no manifest")} ({orphans.folder_no_acf.length})</span>
                                 </Focusable>
                                 {isExp && (
                                   <div style={{ paddingLeft: 8, marginLeft: 4, borderLeft: "2px solid rgba(230,81,0,0.2)" }}>
@@ -1671,9 +1674,9 @@ export function CopyGamesMenu({
                                     {isSel && (
                                       <div style={{ marginTop: 5, marginLeft: 26, padding: "5px 8px", background: "rgba(0,0,0,0.25)", borderRadius: 4 }}>
                                         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                          <SizeRow label="Game folder" bytes={o.size_bytes} />
+                                          <SizeRow label={t("Game folder")} bytes={o.size_bytes} />
                                           <div style={{ fontSize: 10, color: "#888", marginTop: 2 }}>
-                                            No manifest — cleanup will delete the folder only.
+                                            {t("No manifest — cleanup will delete the folder only.")}
                                           </div>
                                         </div>
                                       </div>
@@ -1734,10 +1737,10 @@ export function CopyGamesMenu({
                     </span>
                     <span style={{ flex: 1, fontSize: 12, color: "#a5d6a7" }}>
                       {cacheOrphansLoading.has(drive.path)
-                        ? "Scanning non-Steam entries..."
+                        ? t("Scanning non-Steam entries...")
                         : drive.path in nonsteamCaches
-                        ? `Non-Steam Entries (${nonsteamScCount + nonsteamCdCount})`
-                        : "Scan Non-Steam Entries"}
+                        ? t("Non-Steam Entries ({count})", { count: nonsteamScCount + nonsteamCdCount })
+                        : t("Scan Non-Steam Entries")}
                     </span>
                     {(nonsteamScCount + nonsteamCdCount) > 0 && (
                       <span style={{ fontSize: 11, color: "#4caf7d" }}>●</span>
@@ -1747,7 +1750,7 @@ export function CopyGamesMenu({
                   {nonsteamIsExpanded && !cacheOrphansLoading.has(drive.path) && drive.path in nonsteamCaches && (
                     <div style={{ paddingLeft: 8, marginLeft: 4, marginBottom: 6, borderLeft: "2px solid rgba(38,166,91,0.25)" }}>
                       {(nonsteamScCount + nonsteamCdCount) === 0 ? (
-                        <div style={{ fontSize: 12, color: "#666", padding: "6px 12px" }}>No non-Steam entries found.</div>
+                        <div style={{ fontSize: 12, color: "#666", padding: "6px 12px" }}>{t("No non-Steam entries found.")}</div>
                       ) : (
                         <>
                           {/* ── Non-Steam Compatdata ── */}
@@ -1765,7 +1768,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#4caf7d" }}>{nonsteamCdExpanded ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#a5d6a7" }}>Compatdata ({nsCdItems.length})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#a5d6a7" }}>{t("Compatdata")} ({nsCdItems.length})</span>
                                   <span style={{ fontSize: 11, color: "#4caf7d" }}>{formatSize(totalNsCdSize)}</span>
                                 </Focusable>
                                 {nonsteamCdExpanded && (
@@ -1821,7 +1824,7 @@ export function CopyGamesMenu({
                                   noFocusRing={false}
                                 >
                                   <span style={{ flexShrink: 0, width: 16, fontSize: 10, color: "#4caf7d" }}>{nonsteamScExpanded ? "▼" : "▶"}</span>
-                                  <span style={{ flex: 1, fontSize: 12, color: "#a5d6a7" }}>Shader Cache ({nsScItems.length})</span>
+                                  <span style={{ flex: 1, fontSize: 12, color: "#a5d6a7" }}>{t("Shader cache")} ({nsScItems.length})</span>
                                   <span style={{ fontSize: 11, color: "#4caf7d" }}>{formatSize(totalNsScSize)}</span>
                                 </Focusable>
                                 {nonsteamScExpanded && (
@@ -1877,7 +1880,7 @@ export function CopyGamesMenu({
                   >
                     <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
                     <span style={{ fontSize: 10, color: "#555", textTransform: "uppercase", letterSpacing: "0.06em", flexShrink: 0 }}>
-                      Installed games
+                      {t("Installed games")}
                     </span>
                     <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.08)" }} />
                   </div>
@@ -1885,7 +1888,7 @@ export function CopyGamesMenu({
                   {/* Game list */}
                   {filteredGames.length === 0 ? (
                     <div style={{ fontSize: 12, color: "#666", padding: "6px 12px" }}>
-                      {driveGames.length === 0 ? "No games on this drive." : "No matching games."}
+                      {driveGames.length === 0 ? t("No games on this drive.") : t("No matching games.")}
                     </div>
                   ) : (
                     filteredGames.map((game, idx) => {
@@ -1904,7 +1907,7 @@ export function CopyGamesMenu({
                         const thisHas = getFlag(game);
                         const prevHas = prevGame ? getFlag(prevGame) : true;
                         if (prevGame && prevHas && !thisHas) {
-                          const label = sortMode === "compatdata" ? "End of Compatdata List" : "End of Workshop List";
+                          const label = sortMode === "compatdata" ? t("End of Compatdata List") : t("End of Workshop List");
                           separator = (
                             <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 4px", marginBottom: 2 }}>
                               <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.1)" }} />
@@ -1952,16 +1955,16 @@ export function CopyGamesMenu({
                             {isSelected && (
                               <div style={{ marginTop: 5, marginLeft: 26, padding: "5px 8px", background: "rgba(0,0,0,0.25)", borderRadius: 4 }}>
                                 {isLoadingSize ? (
-                                  <div style={{ fontSize: 11, color: "#666" }}>Loading sizes...</div>
+                                  <div style={{ fontSize: 11, color: "#666" }}>{t("Loading sizes...")}</div>
                                 ) : sizes ? (
                                   <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-                                    <SizeRow label="Game files" bytes={sizes.game_size + sizes.acf_size} />
-                                    {sizes.compatdata_size > 0 && <SizeRow label="Compatdata" bytes={sizes.compatdata_size} />}
-                                    {sizes.shadercache_size > 0 && <SizeRow label="Shader cache" bytes={sizes.shadercache_size} />}
-                                    {(sizes.workshop_size ?? 0) > 0 && <SizeRow label="Workshop" bytes={sizes.workshop_size} />}
+                                    <SizeRow label={t("Game files")} bytes={sizes.game_size + sizes.acf_size} />
+                                    {sizes.compatdata_size > 0 && <SizeRow label={t("Compatdata")} bytes={sizes.compatdata_size} />}
+                                    {sizes.shadercache_size > 0 && <SizeRow label={t("Shader cache")} bytes={sizes.shadercache_size} />}
+                                    {(sizes.workshop_size ?? 0) > 0 && <SizeRow label={t("Workshop")} bytes={sizes.workshop_size} />}
                                   </div>
                                 ) : (
-                                  <div style={{ fontSize: 11, color: "#666" }}>Size info unavailable</div>
+                                  <div style={{ fontSize: 11, color: "#666" }}>{t("Size info unavailable")}</div>
                                 )}
                               </div>
                             )}
@@ -1996,7 +1999,7 @@ function SizeRow({
     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11 }}>
       <span style={{ color: "#aaa" }}>{label}</span>
       <span style={{ color: hasData ? "#fa5252" : redZero ? "#fa5252" : "#555" }}>
-        {hasData ? formatSize(bytes) : redZero ? "no game folder" : "not found"}
+        {hasData ? formatSize(bytes) : redZero ? t("no game folder") : t("not found")}
       </span>
     </div>
   );

@@ -170,9 +170,9 @@ function buildDisplayRows(
       if (row.jobIds!.length === 1) {
         // First job sets the base name
         const baseName = job.name ?? jobId;
-        row.name = gt > 1
-          ? `${baseName} & ${gt - 1} other${gt - 1 === 1 ? "" : "s"}`
-          : baseName;
+        row.name = gt <= 1
+          ? baseName
+          : gt === 2 ? t("{name} & 1 other", { name: baseName }) : t("{name} & {count} others", { name: baseName, count: gt - 1 });
       }
       // Subsequent jobs in the group don't change the name
     } else {
@@ -559,7 +559,7 @@ export function BatchProgressPanel() {
             onClick={() => confirmAndCancelAll()}
             style={{ background: "#5a0000", color: "#fa5252", width: "100%", fontSize: 12 }}
           >
-            ✕ Cancel All
+            {t("✕ Cancel All")}
           </DialogButton>
         </Focusable>
       )}

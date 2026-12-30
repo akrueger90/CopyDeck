@@ -56,7 +56,7 @@ Optional, and off by default. Turn on **Whole Lutris Game Folders** under **Non-
 
 ### Languages
 
-English and German, following Steam's language. The file browser and some of the copy and uninstall windows are in English only.
+English and German, following Steam's language.
 
 ### Uninstall
 
