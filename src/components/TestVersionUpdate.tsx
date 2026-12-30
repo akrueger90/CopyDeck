@@ -1,8 +1,9 @@
 import { ButtonItem, PanelSection, PanelSectionRow } from "@decky/ui";
 import { fetchNoCors } from "@decky/api";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { version as installed } from "../../package.json";
 import { t } from "../lib/i18n";
+import { subscribeToProgress } from "../lib/jobNotifier";
 import { isNewer, readTestVersion } from "../lib/testVersion";
 
 const LATEST_URL = "https://github.com/akrueger90/CopyDeck/releases/download/test/latest.json";
@@ -16,6 +17,9 @@ type DeckyBackend = { call(route: string, ...args: unknown[]): Promise<void> };
 export function TestVersionUpdate() {
   const [checking, setChecking] = useState(false);
   const [status, setStatus] = useState("");
+  // Installing restarts the backend, which would interrupt a copy or a move
+  const [copying, setCopying] = useState(false);
+  useEffect(() => subscribeToProgress((state) => setCopying(state.is_copying)), []);
 
   const update = async () => {
     setChecking(true);
@@ -44,7 +48,8 @@ export function TestVersionUpdate() {
   return (
     <PanelSection title={t("Test Version")}>
       <PanelSectionRow>
-        <ButtonItem layout="below" onClick={update} disabled={checking} description={status || installed}>
+        <ButtonItem layout="below" onClick={update} disabled={checking || copying}
+          description={copying ? t("Wait until CopyDeck has finished copying.") : status || installed}>
           {checking ? t("Checking…") : t("Update CopyDeck")}
         </ButtonItem>
       </PanelSectionRow>

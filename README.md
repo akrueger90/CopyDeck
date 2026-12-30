@@ -9,7 +9,7 @@ A Decky Loader plugin for the Steam Deck that copies games and non-Steam titles 
 > - [German](#languages) texts
 > - Repairs: the game menu entries show up on the current Steam client again, and copying a Lutris game keeps its subfolders and long paths intact
 >
-> Back up your saves and `~/.local/share/lutris` first, and start with one small game that is easy to reinstall.
+> Back up your saves and the Lutris settings first (`~/.local/share/lutris` and `~/.config/lutris`, or `~/.var/app/net.lutris.Lutris` for the Flatpak), and start with one small game that is easy to reinstall.
 
 > **Note:** After copying a Steam game, **restart Steam** (or for an external drive, eject and re-insert it) before the game appears in your library.
 
