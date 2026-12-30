@@ -21,6 +21,15 @@ A Decky Loader plugin for the Steam Deck that copies games and non-Steam titles 
 - **Target history** — CopyDeck remembers up to 6 previous copy destinations per game. One tap swaps the shortcut back and forth between locations.
 - **Lutris support** — Detects Lutris-managed shortcuts and updates the Lutris `pga.db` database and per-game YAML config when you set a new target path, keeping Lutris in sync automatically.
 - **ROM detection** — Configurable scan depth for ROM-based non-Steam shortcuts.
+- **Launch check for Lutris games** — With **Check if Lutris Games Can Start** on, a Lutris game whose files can't be reached, for example because its drive isn't connected, shows a notice on its page and can't be started until the files are back. **Mark Covers Too** adds a small mark to the covers of these games. Off by default.
+
+### Whole Lutris Game Folders
+
+Optional, and off by default. Turn on **Whole Lutris Game Folders** under **Non-Steam** in the CopyDeck panel. It needs **Enable Lutris Support**.
+
+- **Copy the whole folder** — A Lutris game is copied with its prefix and everything else in its folder, and Lutris is set to the new location. A copy that was interrupted can be continued.
+- **A destination per drive** — Choose the folder for games on each drive. A preview shows where a game will end up.
+- **Collection folders** — Turn them on per drive to put each game in a folder named after its Steam collection, e.g. `Games/<collection>/<game>`. If a game is in several collections, CopyDeck asks which one to use.
 
 ### File Browser
 
@@ -78,7 +87,7 @@ cp -r deploy/CopyDeck ~/homebrew/plugins/
 ## Usage Tips
 
 - **Non-Steam target path** — In the plugin settings you can configure a default destination subfolder for non-Steam copies (e.g. `Games/NonSteam`). Each drive gets a configurable slot so copies land exactly where you want them.
-- **Lutris prefix destination** — Set a separate destination path for Lutris Wine prefixes so your saves and prefix don't end up inside the game folder.
+- **Lutris prefix destination** — Set a separate destination path for Lutris Wine prefixes so your saves and prefix don't end up inside the game folder. Not used while **Whole Lutris Game Folders** is on.
 - **Auto set target** — Enable "Auto set target" in settings to have CopyDeck automatically update a non-Steam shortcut's launch paths right after a copy completes, with no extra steps.
 - **Context menu toggles** — Each entry in the game context menu (Copy, Uninstall, Browse, Set Target) can be individually shown or hidden from the CopyDeck settings panel.
 
