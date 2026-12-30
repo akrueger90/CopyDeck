@@ -22,6 +22,11 @@ test("finished messages are recognised", () => {
     "Das Spiel bleibt, wo es ist. Nicht genug Platz: 3.0 GB benötigt, 1.0 GB frei.",
   );
   assert.equal(de("History is inside this folder too."), "History liegt auch in diesem Ordner.");
+  assert.equal(de("RPG: Old: The game is already there."), "RPG: Old: Das Spiel ist schon dort.");
+  assert.equal(
+    de("Lutris uses the new folder now, but not everything could be finished. The drive isn't connected."),
+    "Lutris benutzt jetzt den neuen Ordner, aber nicht alles konnte abgeschlossen werden. Das Laufwerk ist nicht angeschlossen.",
+  );
   assert.equal(de("[Errno 5] Input/output error"), "[Errno 5] Input/output error");
 });
 

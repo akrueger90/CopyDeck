@@ -199,7 +199,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
   const chooseFolder = (game: LutrisLibraryGame) => {
     const browse = () => {
       closeModal?.();
-      browseForFolder(game.folder || "/", t("Choose the folder that holds all of {name}", { name: game.name }), (folder) =>
+      browseForFolder(game.folder || game.place || "/", t("Choose the folder that holds all of {name}", { name: game.name }), (folder) =>
         showGameFolderDialog({
           drive, games, action, choices: { ...choices, [game.key]: { ...choices[game.key], folder } },
         }),

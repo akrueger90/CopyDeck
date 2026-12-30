@@ -1,38 +1,40 @@
 import { DialogButton, Focusable } from "@decky/ui";
-import { addEventListener, removeEventListener, toaster } from "@decky/api";
+import { addEventListener, removeEventListener } from "@decky/api";
 import { useEffect, useState } from "react";
-import { driveOf, getConnectedDrives, getLutrisGames, useGameFolderSettings } from "../lib/gameFolders";
+import { driveOfGame, getConnectedDrives, getLutrisGames, useGameFoldersActive, useGameFolderSettings } from "../lib/gameFolders";
 import { type Drive, type GameFolderAction, type LutrisLibraryGame } from "../utils/backendApi";
 import { t } from "../lib/i18n";
 import { showDriveMenu } from "./driveMenu";
 import { showGameFolderDialog } from "./GameFolderDialog";
+import { showLutrisError } from "./GameFolders";
 
 /** Lutris games in the list of all games, by drive, to copy or move several at once. */
 export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCancel: () => void }) => {
-  const { enabled, offerMove } = useGameFolderSettings();
+  const active = useGameFoldersActive();
+  const { offerMove } = useGameFolderSettings();
   const [games, setGames] = useState<LutrisLibraryGame[]>([]);
   const [drives, setDrives] = useState<Drive[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!active) return;
     const load = async () => {
       const [library, connected] = await Promise.all([getLutrisGames(), getConnectedDrives()]);
       setGames(library.sort((a, b) => a.name.localeCompare(b.name)));
       setDrives(connected);
     };
     const reload = () => {
-      load().catch((e) => toaster.toast({ title: "CopyDeck", body: t("Could not read the Lutris games: {error}", { error: String(e) }) }));
+      load().catch(showLutrisError);
     };
     reload();
     addEventListener("lutris_paths_changed", reload);
     return () => removeEventListener("lutris_paths_changed", reload);
-  }, [enabled]);
+  }, [active]);
 
-  if (!enabled || games.length === 0) return null;
+  if (!active || games.length === 0) return null;
 
-  const placeOf = (game: LutrisLibraryGame) => driveOf(game.folder, drives);
+  const placeOf = (game: LutrisLibraryGame) => driveOfGame(game, drives);
   const chosen = games.filter((g) => selected.has(g.key));
   const targets = drives.filter((drive) => chosen.some((g) => placeOf(g) !== drive));
 

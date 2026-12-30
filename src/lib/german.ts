@@ -128,6 +128,9 @@ export const german: Dictionary = {
 
   // Reasons and errors from the backend
   "The game stays where it is. {error}": "Das Spiel bleibt, wo es ist. {error}",
+  "Lutris uses the new folder now, but not everything could be finished. {error}":
+    "Lutris benutzt jetzt den neuen Ordner, aber nicht alles konnte abgeschlossen werden. {error}",
+  "{name}: {error}": "{name}: {error}",
   "This folder is named like the game's collection, so it may hold more than this game.":
     "Dieser Ordner heißt wie die Sammlung des Spiels, also liegt darin vielleicht mehr als dieses Spiel.",
   "The folder can't be reached.": "Der Ordner ist nicht erreichbar.",

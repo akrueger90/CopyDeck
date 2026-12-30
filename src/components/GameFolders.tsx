@@ -15,13 +15,16 @@ import {
   changeGameFolderSettings,
   driveFolders,
   driveOf,
+  driveOfGame,
   folderName,
   gamesInBase,
   gameFolderSettings,
+  gameFoldersActive,
   getConnectedDrives,
   getLutrisGames,
   isKnownLutrisGame,
   joinPath,
+  useGameFoldersActive,
   useGameFolderSettings,
   type DriveFolders,
 } from "../lib/gameFolders";
@@ -33,6 +36,10 @@ import { showDriveMenu } from "./driveMenu";
 import { browseForFolder, showGameFolderDialog } from "./GameFolderDialog";
 import { SettingToggle } from "./SettingToggle";
 
+export const showLutrisError = (e: unknown): void => {
+  toaster.toast({ title: "CopyDeck", body: t("Could not read the Lutris games: {error}", { error: String(e) }) });
+};
+
 // ── Copying from the game menu ────────────────────────────────────────────────
 
 /**
@@ -40,11 +47,11 @@ import { SettingToggle } from "./SettingToggle";
  * Returns false if that doesn't apply, so that the usual copy menu is needed.
  */
 export async function offerGameFolders(appid: number, action: GameFolderAction): Promise<boolean> {
-  if (!gameFolderSettings().enabled || (window as any).__copydeck_lutris_support === false) return false;
+  if (!gameFoldersActive()) return false;
   const game = (await getLutrisGames()).find((g) => g.appids.includes(String(appid)));
   if (!game) return false;
   const drives = await getConnectedDrives();
-  const current = driveOf(game.folder, drives);
+  const current = driveOfGame(game, drives);
   const targets = drives.filter((drive) => drive !== current);
   if (targets.length === 0) {
     toaster.toast({ title: "CopyDeck", body: t("No other drive is connected.") });
@@ -57,10 +64,8 @@ export async function offerGameFolders(appid: number, action: GameFolderAction):
 }
 
 /** Whether the game menu gets a Move entry. */
-export const canOfferMove = (appid: number): boolean => {
-  const { enabled, offerMove } = gameFolderSettings();
-  return enabled && offerMove && (window as any).__copydeck_lutris_support !== false && isKnownLutrisGame(appid);
-};
+export const canOfferMove = (appid: number): boolean =>
+  gameFoldersActive() && gameFolderSettings().offerMove && isKnownLutrisGame(appid);
 
 // ── Sorting existing games ────────────────────────────────────────────────────
 
@@ -73,14 +78,14 @@ async function sortGamesOn(drive: Drive): Promise<void> {
       toaster.toast({ title: "CopyDeck", body: t("There are no Lutris games in this folder on {drive}.", { drive: drive.label }) });
     }
   } catch (e) {
-    toaster.toast({ title: "CopyDeck", body: t("Could not read the Lutris games: {error}", { error: String(e) }) });
+    showLutrisError(e);
   }
 }
 
 /** In the panel's first section, once a drive has collection folders. */
 export const SortGamesButton = () => {
-  const { enabled, drives } = useGameFolderSettings();
-  if (!enabled || !Object.values(drives).some((folders) => folders.collections)) return null;
+  const { drives } = useGameFolderSettings();
+  if (!useGameFoldersActive() || !Object.values(drives).some((folders) => folders.collections)) return null;
 
   const pickDrive = async () => {
     const sortable = (await getConnectedDrives().catch(() => [])).filter((drive) => driveFolders(drive).collections);
@@ -225,8 +230,8 @@ export const GameFolderSettings = () => {
 
 /** The Show Move setting again, among the settings for the other menu entries. */
 export const MoveMenuToggle = () => {
-  const { enabled, offerMove } = useGameFolderSettings();
-  if (!enabled) return null;
+  const { offerMove } = useGameFolderSettings();
+  if (!useGameFoldersActive()) return null;
   return (
     <SettingToggle
       label={t("Show Move")}
@@ -239,7 +244,6 @@ export const MoveMenuToggle = () => {
 
 /** Shown at the older settings that whole game folders don't follow. */
 export const NotForLutrisGames = () => {
-  const { enabled } = useGameFolderSettings();
-  if (!enabled) return null;
+  if (!useGameFoldersActive()) return null;
   return <div style={{ fontSize: 11, color: "#ffb74d", padding: "0 16px 4px" }}>{t("Not used for Lutris games")}</div>;
 };
