@@ -54,6 +54,10 @@ Optional, and off by default. Turn on **Whole Lutris Game Folders** under **Non-
 - **Eject drives** — Safely unmount a drive from the plugin panel.
 - **Orphan scanner** — Find and clean up leftover ACF manifests, game folders without manifests, orphaned compatdata, shader caches, and workshop content.
 
+### Languages
+
+English and German, following Steam's language. The file browser and some of the copy and uninstall windows are in English only.
+
 ### Uninstall
 
 Uninstall games (or batch-uninstall selected games) with granular control: delete game files, ACF, compatdata, shader cache, and/or workshop content independently.
