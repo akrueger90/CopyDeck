@@ -21,6 +21,7 @@ A Decky Loader plugin for the Steam Deck that copies games and non-Steam titles 
 - **Target history** — CopyDeck remembers up to 6 previous copy destinations per game. One tap swaps the shortcut back and forth between locations.
 - **Lutris support** — Detects Lutris-managed shortcuts and updates the Lutris `pga.db` database and per-game YAML config when you set a new target path, keeping Lutris in sync automatically.
 - **ROM detection** — Configurable scan depth for ROM-based non-Steam shortcuts.
+- **Launch check for Lutris games** — With **Check if Lutris Games Can Start** on, a Lutris game whose files can't be reached, for example because its drive isn't connected, shows a notice on its page and can't be started until the files are back. **Mark Covers Too** adds a small mark to the covers of these games. Off by default.
 
 ### File Browser
 
