@@ -53,11 +53,16 @@ class FolderTasks:
         return [home, *(self.base_folder(drive) for drive in {home, *self._drive_settings()})]
 
     def list_games(self) -> List[Dict[str, Any]]:
-        """All installed Lutris games as { key, name, appids, folder, problem }.
-        With a problem, folder is only a suggestion."""
+        """All installed Lutris games as { key, name, appids, folder, problem, place }.
+        With a problem, folder is only a suggestion, or empty. place is a folder of
+        the game in any case, to tell which drive it is on."""
         games, keep = self._library(), self._shared_folders()
         return [
-            {"key": g["key"], "name": g["name"], "appids": g["appids"], **game_folders.find_folder(g, games, keep)}
+            {
+                "key": g["key"], "name": g["name"], "appids": g["appids"],
+                **game_folders.find_folder(g, games, keep),
+                "place": os.path.expanduser(g["install_dir"]),
+            }
             for g in games
         ]
 
@@ -176,6 +181,7 @@ class FolderTasks:
             checkpoint=checkpoint,
         )
         stage = "Moving..." if move else "Copying..."
+        switched = False
         with self.lock:
             try:
                 progress.update(status="copying", stage=stage)
@@ -189,11 +195,7 @@ class FolderTasks:
                 in_use()
                 # From here on it is too late to cancel
                 progress.update(status="copying", stage="Updating Lutris...", done=False)
-                record = {
-                    "action": "move", "name": game["name"], "yml_path": game["yml_path"],
-                    "folder": job["folder"], "destination": job["destination"],
-                    "mount": folder_moves.mount_point(job["folder"]), "game": game,
-                }
+                record = self._record("move", game, job["folder"], job["destination"])
                 if move:
                     self.journal().add(record)
                 try:
@@ -202,6 +204,7 @@ class FolderTasks:
                     if move:
                         self.journal().remove(record)
                     raise
+                switched = True
                 copy.finish()
                 if move:
                     self._forget_old_targets(game, job["folder"])
@@ -218,10 +221,13 @@ class FolderTasks:
                 progress.update(status="cancelled", stage="Cancelled", done=True)
             except Exception as e:
                 decky.logger.warning(f"CopyDeck game folder {job['folder']} -> {job['destination']}: {e!r}")
-                progress.update(status="error", stage="Error", done=True, error=f"The game stays where it is. {e}")
+                # An unfinished move stays in the journal and is completed later
+                where = "Lutris uses the new folder now, but not everything could be finished." if switched \
+                    else "The game stays where it is."
+                progress.update(status="error", stage="Error", done=True, error=f"{where} {e}")
             finally:
                 self._set_moving([])
-                if progress["status"] == "done":
+                if switched:
                     self._emit("lutris_paths_changed", game["appids"])
 
     def _set_moving(self, appids: List[str]) -> None:
@@ -232,6 +238,14 @@ class FolderTasks:
     @staticmethod
     def journal() -> folder_moves.Journal:
         return folder_moves.Journal(Path(decky.DECKY_PLUGIN_SETTINGS_DIR) / "game_folder_moves.json")
+
+    @staticmethod
+    def _record(action: str, game: Dict[str, Any], folder: str, destination: str) -> Dict[str, Any]:
+        """What the journal keeps to complete a move after an interruption."""
+        return {
+            "action": action, "game": game, "folder": folder, "destination": destination,
+            "mount": folder_moves.mount_point(folder),
+        }
 
     @staticmethod
     def _remove_original(record: Dict[str, Any]) -> bool:
@@ -256,7 +270,7 @@ class FolderTasks:
     def _finish_interrupted_move(self, record: Dict[str, Any]) -> bool:
         """Returns whether nothing more has to be done, now or later."""
         folder, destination = record["folder"], record["destination"]
-        values = lutris_config.game_values(lutris_config.read_config(record["yml_path"]))
+        values = lutris_config.game_values(lutris_config.read_config(record["game"]["yml_path"]))
         if not folder_moves.points_into(values, destination):
             return True  # Lutris uses the original or something else, so nothing may be removed
         if not os.path.isdir(destination) or not os.path.ismount(record["mount"]):
@@ -273,8 +287,7 @@ class FolderTasks:
                 return True
             if folder_moves.is_in_use(folder) or not self._remove_original(record):
                 return False
-        if "game" in record:  # missing in records of older versions
-            self._forget_old_targets(record["game"], folder)
+        self._forget_old_targets(record["game"], folder)
         copy.finish()
         decky.logger.info(f"CopyDeck: finished the interrupted move {folder} -> {destination}")
         return True
@@ -307,7 +320,10 @@ class FolderTasks:
             history = self._target_history(appid)
             kept = [
                 h for h in history
-                if not any(lutris_config.moved_path(str(h.get("exe", "")).strip('"'), name, name) for name in names)
+                if not any(
+                    lutris_config.moved_path(str(h.get(key, "")).strip('"'), name, name)
+                    for key in ("exe", "lutrisInstallDir", "lutrisPrefixPath") for name in names
+                )
             ]
             if kept != history:
                 self._settings.setSetting(f"target_history_{appid}", json.dumps(kept))

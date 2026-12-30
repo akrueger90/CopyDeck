@@ -255,3 +255,42 @@ def test_drive_changes_are_passed_on_while_a_game_is_moved(plugin, monkeypatch):
         assert passed_on.wait(5) and len(events) == 3 and not recovered.is_set()
     assert recovered.wait(5)
     asyncio.run(plugin._unload())
+
+
+def test_resumed_move_of_a_changed_large_file(plugin, quest, drive, monkeypatch):
+    monkeypatch.setattr(game_folders, "RESUME_OVERLAP", 64)
+    key, folder, _ = quest
+    big = write(folder / "big.pak", "A" * 1000)
+    os.utime(big, (1.7e9, 1.7e9))
+    with monkeypatch.context() as m:
+        m.setattr(FolderCopy, "verify", crash)
+        with pytest.raises(Crash):
+            transfer(plugin, drive, key, move=True)
+    big.write_text("B" * 1000)
+    assert transfer(plugin, drive, key, move=True)["status"] == "done"
+    assert (drive / "Quest" / "big.pak").read_text() == "B" * 1000 and not folder.exists()
+
+
+def test_every_target_in_the_old_folder_is_forgotten(plugin, quest, drive):
+    key, folder, _ = quest
+    kept = {"exe": "/usr/bin/lutris", "lutrisInstallDir": "/elsewhere"}
+    main.settings.values["target_history_3000000001"] = json.dumps([
+        {"exe": "/usr/bin/lutris", "lutrisInstallDir": f"{folder}/Quest"}, kept,
+        {"exe": "/elsewhere/game.exe", "lutrisPrefixPath": f"{folder}/_prefix"},
+    ])
+    assert transfer(plugin, drive, key, move=True)["status"] == "done"
+    assert history() == [[kept]]
+
+
+def test_move_that_fails_after_changing_lutris_is_completed_later(plugin, quest, drive, monkeypatch):
+    def fail(_):
+        raise OSError("broken")
+    key, folder, _ = quest
+    before = tree(folder)
+    with monkeypatch.context() as m:
+        m.setattr(FolderCopy, "finish", fail)
+        progress = transfer(plugin, drive, key, move=True)
+    assert progress["status"] == "error" and progress["error"].startswith("Lutris uses the new folder now")
+    assert tree(folder) == before
+    plugin._folders.finish_interrupted()
+    assert tree(drive / "Quest") == before and not folder.exists()
