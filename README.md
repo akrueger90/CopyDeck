@@ -30,6 +30,7 @@ Optional, and off by default. Turn on **Whole Lutris Game Folders** under **Non-
 - **Copy the whole folder** — A Lutris game is copied with its prefix and everything else in its folder, and Lutris is set to the new location. A copy that was interrupted can be continued.
 - **A destination per drive** — Choose the folder for games on each drive. A preview shows where a game will end up.
 - **Collection folders** — Turn them on per drive to put each game in a folder named after its Steam collection, e.g. `Games/<collection>/<game>`. If a game is in several collections, CopyDeck asks which one to use.
+- **Move** — **Show Move** adds a **Move** entry to the menu of Lutris games. The original is removed only once the copy is complete and Lutris uses it.
 
 ### File Browser
 
@@ -89,7 +90,7 @@ cp -r deploy/CopyDeck ~/homebrew/plugins/
 - **Non-Steam target path** — In the plugin settings you can configure a default destination subfolder for non-Steam copies (e.g. `Games/NonSteam`). Each drive gets a configurable slot so copies land exactly where you want them.
 - **Lutris prefix destination** — Set a separate destination path for Lutris Wine prefixes so your saves and prefix don't end up inside the game folder. Not used while **Whole Lutris Game Folders** is on.
 - **Auto set target** — Enable "Auto set target" in settings to have CopyDeck automatically update a non-Steam shortcut's launch paths right after a copy completes, with no extra steps.
-- **Context menu toggles** — Each entry in the game context menu (Copy, Uninstall, Browse, Set Target) can be individually shown or hidden from the CopyDeck settings panel.
+- **Context menu toggles** — Each entry in the game context menu (Copy, Move, Uninstall, Browse, Set Target) can be individually shown or hidden from the CopyDeck settings panel.
 
 ## License
 
