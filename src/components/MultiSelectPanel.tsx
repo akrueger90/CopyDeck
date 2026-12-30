@@ -188,8 +188,8 @@ export function MultiSelectPanel() {
       try {
         const lutrisSupportSetting = await getSetting("lutris_support", "true");
         const lutrisSupportOn = lutrisSupportSetting !== "false";
+        (window as any).__copydeck_lutris_support = lutrisSupportOn; // first, as components read it
         setLutrisSupport(lutrisSupportOn);
-        (window as any).__copydeck_lutris_support = lutrisSupportOn;
         const romDetect = await getSetting("rom_detect_enabled", "true");
         const romDetectOn = romDetect !== "false";
         setRomDetectEnabled(romDetectOn);
@@ -400,7 +400,7 @@ export function MultiSelectPanel() {
             Select Games
           </ButtonItem>
         </PanelSectionRow>
-        {lutrisSupport && <SortGamesButton />}
+        <SortGamesButton />
         <PanelSectionRow>
           <ButtonItem
             layout="below"
@@ -455,7 +455,7 @@ export function MultiSelectPanel() {
               </Focusable>
             </Field>
           </PanelSectionRow>
-          {lutrisSupport && <MoveMenuToggle />}
+          <MoveMenuToggle />
           <PanelSectionRow>
             <Field label={<span style={{ fontSize: 13 }}>Show Uninstall</span>}>
               <Focusable>
@@ -762,8 +762,8 @@ export function MultiSelectPanel() {
                 <Toggle
                   value={lutrisSupport}
                   onChange={async (v) => {
+                    (window as any).__copydeck_lutris_support = v; // first, as components read it
                     setLutrisSupport(v);
-                    (window as any).__copydeck_lutris_support = v;
                     await setSetting("lutris_support", v ? "true" : "false");
                     await refreshUnavailable();
                   }}
@@ -867,7 +867,7 @@ export function MultiSelectPanel() {
               </Focusable>
             </Field>
           </PanelSectionRow>
-          {lutrisSupport && <NotForLutrisGames />}
+          <NotForLutrisGames />
           {!gameDestCollapsed && <>
           <PanelSectionRow>
             <Field
@@ -1057,7 +1057,7 @@ export function MultiSelectPanel() {
               </Focusable>
             </Field>
           </PanelSectionRow>
-          {lutrisSupport && <NotForLutrisGames />}
+          <NotForLutrisGames />
           {!prefixDestCollapsed && <>
           <div style={{ marginTop: 4 }} />
           <PanelSectionRow>

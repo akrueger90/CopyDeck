@@ -44,6 +44,18 @@ export async function changeGameFolderSettings(change: Partial<GameFolderSetting
   await changed;
 }
 
+/**
+ * Whether Lutris games are copied as whole folders right now. Lutris support is
+ * a setting of its own, which other parts of CopyDeck keep on window.
+ */
+export const gameFoldersActive = (): boolean => settings.get().enabled && (window as any).__copydeck_lutris_support !== false;
+
+/** The same in a component. It has to be rendered again when Lutris support is switched. */
+export function useGameFoldersActive(): boolean {
+  settings.use();
+  return gameFoldersActive();
+}
+
 /** The settings of a drive. The defaults are the same as in the backend's base_folder. */
 export const driveFolders = (drive: Drive): DriveFolders =>
   settings.get().drives[drive.path] ?? { base: drive.is_internal ? "Games" : "", collections: false };
@@ -67,7 +79,9 @@ export function collectionFolder(drive: Drive, game: LutrisLibraryGame): string 
 export async function getLutrisGames(): Promise<LutrisLibraryGame[]> {
   return (await getLutrisLibrary()).map((game) => {
     const name = folderName(game.folder).toLowerCase();
-    const isCollection = getCollectionNames(game.appids)?.some((c) => cleanFolderName(c).toLowerCase() === name);
+    const isCollection = getCollectionNames(game.appids)?.some((c) =>
+      [c, cleanFolderName(c)].some((n) => n.toLowerCase() === name),
+    );
     return isCollection && !game.problem
       ? { ...game, problem: "This folder is named like the game's collection, so it may hold more than this game." }
       : game;
@@ -100,6 +114,9 @@ export function isKnownLutrisGame(appid: number): boolean {
   return lutrisAppids.has(String(appid));
 }
 
+/** Where a game is, also if it isn't clear which folder is the game folder. */
+const placeOf = (game: LutrisLibraryGame): string => game.folder || game.place;
+
 /** On some systems /home is a link to /var/home, and paths can hold either. */
 const withoutVar = (path: string): string => path.replace(/^\/var\/home\//, "/home/");
 
@@ -113,8 +130,10 @@ export function driveOf(path: string, drives: Drive[]): Drive | undefined {
 /** The Lutris games that are in a drive's folder for games. */
 export function gamesInBase(drive: Drive, games: LutrisLibraryGame[]): LutrisLibraryGame[] {
   const base = `${withoutVar(joinPath(drive.path, driveFolders(drive).base))}/`;
-  return games.filter((game) => withoutVar(game.folder).startsWith(base));
+  return games.filter((game) => `${withoutVar(placeOf(game))}/`.startsWith(base));
 }
+
+export const driveOfGame = (game: LutrisLibraryGame, drives: Drive[]): Drive | undefined => driveOf(placeOf(game), drives);
 
 export function startGameFolders(): () => void {
   settings

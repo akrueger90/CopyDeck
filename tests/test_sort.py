@@ -156,3 +156,24 @@ def test_paths_written_differently_follow(plugin, lutris, quest, home):
     lutris_config.write_config(str(yml), data)
     assert sort(plugin, home, (key, "Couch"))["failed"] == []
     assert lutris.values(yml)["prefix"] == f"{home}/Games/Couch/Quest/_prefix"
+
+
+def test_power_loss_while_changing_a_link(plugin, lutris, quest, home, monkeypatch):
+    key, folder, yml = quest
+    replace = os.replace
+    with monkeypatch.context() as m:
+        m.setattr(os, "replace", lambda a, b: crash() if str(a).endswith(".copydeck") else replace(a, b))
+        with pytest.raises(Crash):
+            sort(plugin, home, (key, "COUCH"))
+    plugin._folders.finish_interrupted()
+    new = home / "Games" / "COUCH" / "Quest"
+    assert lutris.values(yml)["exe"] == f"{new}/Quest/game.exe"
+    assert os.readlink(new / "_prefix" / "dosdevices" / "g:") == str(new)
+    assert not [p for p in tree(new) if p.endswith(".copydeck")]
+
+
+def test_games_that_share_a_folder_are_told_apart(plugin, lutris, quest, home):
+    key, folder, _ = quest
+    game, _ = lutris.add("Launcher", write(folder / "Quest" / "launcher.exe"), folder / "_prefix")
+    assert reasons(plugin, home, (key, "A"), (f"native:{game}", "A")) == [
+        ("blocked", "Launcher is inside this folder too."), ("blocked", "Quest is inside this folder too.")]
