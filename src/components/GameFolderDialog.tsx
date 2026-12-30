@@ -13,6 +13,7 @@ import {
 import { toaster } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
 import { COPYDECK_BROWSER_ROUTE } from "../constants";
+import { driveName } from "../lib/driveName";
 import { getCollectionNames } from "../lib/collections";
 import { collectionFolder, driveFolders } from "../lib/gameFolders";
 import { t, tm } from "../lib/i18n";
@@ -89,20 +90,20 @@ const queue = (action: GameFolderAction): ActionSpec["start"] => async (drive, r
 
 const ACTIONS: Record<GameFolderAction, ActionSpec> = {
   copy: {
-    title: (name, drive) => t(name ? "Copy {name} to {drive}" : "Copy games to {drive}", { name, drive: drive.label }),
+    title: (name, drive) => t(name ? "Copy {name} to {drive}" : "Copy games to {drive}", { name, drive: driveName(drive) }),
     button: (count) => t(count ? "Copy {count}" : "Copy", { count }),
     staysOnDrive: false,
     start: queue("copy"),
   },
   move: {
-    title: (name, drive) => t(name ? "Move {name} to {drive}" : "Move games to {drive}", { name, drive: drive.label }),
+    title: (name, drive) => t(name ? "Move {name} to {drive}" : "Move games to {drive}", { name, drive: driveName(drive) }),
     button: (count) => t(count ? "Move {count}" : "Move", { count }),
     note: () => t("The original is removed once the copy is complete and Lutris uses it."),
     staysOnDrive: false,
     start: queue("move"),
   },
   sort: {
-    title: (_, drive) => t("Sort games on {drive} into collection folders", { drive: drive.label }),
+    title: (_, drive) => t("Sort games on {drive} into collection folders", { drive: driveName(drive) }),
     button: (count) => t("Sort {count}", { count }),
     busy: () => t("Sorting…"),
     staysOnDrive: true,
@@ -292,7 +293,7 @@ const GameFolderDialog = ({ drive, games, choices: initial, action, closeModal }
     }
     if (ticked.length === 0) return "";
     if (!measured) return t("Measuring the size…");
-    const space = { needed: formatSize(needed), free: formatSize(plan?.free ?? 0), drive: drive.label };
+    const space = { needed: formatSize(needed), free: formatSize(plan?.free ?? 0), drive: driveName(drive) };
     return fits
       ? t("{needed} needed, {free} free on {drive}.", space)
       : t("Not enough space: {needed} needed, {free} free on {drive}.", space);

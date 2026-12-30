@@ -1,5 +1,6 @@
 import { showModal, ModalRoot, DialogBody, DialogFooter, DialogButton, Focusable } from "@decky/ui";
 import { checkFileOpConflicts } from "./backendApi";
+import { t } from "../lib/i18n";
 
 export type ConflictMode = "skip" | "overwrite";
 
@@ -13,12 +14,12 @@ export function promptCopyConflicts(): Promise<ConflictMode | null> {
     const ConflictModal = ({ closeModal }: { closeModal?: () => void }) => (
       <ModalRoot onCancel={() => finish(null, closeModal)}>
         <DialogBody>
-          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>Duplicate files found</div>
+          <div style={{ fontSize: 18, fontWeight: 600, marginBottom: 8 }}>{t("Duplicate files found")}</div>
           <div style={{ fontSize: 13, color: "#aaa", marginBottom: 4 }}>
-            Would you like to skip all duplicates or overwrite all?
+            {t("Would you like to skip all duplicates or overwrite all?")}
           </div>
           <div style={{ fontSize: 11, color: "#666" }}>
-            Folders are always written into (merged). Skip leaves finished files and continues partial ones; Overwrite replaces conflicting files.
+            {t("Folders are always written into (merged). Skip leaves finished files and continues partial ones; Overwrite replaces conflicting files.")}
           </div>
         </DialogBody>
         <DialogFooter>
@@ -27,20 +28,20 @@ export function promptCopyConflicts(): Promise<ConflictMode | null> {
               style={{ padding: "6px 12px", fontSize: 13, minHeight: 0 }}
               onClick={() => finish("skip", closeModal)}
             >
-              Skip
+              {t("Skip")}
             </DialogButton>
             <DialogButton
               className="Primary"
               style={{ padding: "6px 12px", fontSize: 13, minHeight: 0 }}
               onClick={() => finish("overwrite", closeModal)}
             >
-              Overwrite
+              {t("Overwrite")}
             </DialogButton>
             <DialogButton
               style={{ padding: "6px 12px", fontSize: 13, minHeight: 0 }}
               onClick={() => finish(null, closeModal)}
             >
-              Cancel
+              {t("Cancel")}
             </DialogButton>
           </Focusable>
         </DialogFooter>

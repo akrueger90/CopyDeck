@@ -1,6 +1,9 @@
 **Test version, not an official CopyDeck release.** It combines all changes from the `feat/*` branches of this fork. The automated tests pass. Back up your saves and the Lutris settings first (`~/.local/share/lutris` and `~/.config/lutris`, or `~/.var/app/net.lutris.Lutris` for the Flatpak), and start with one small game that is easy to reinstall.
 
-Changed since 0.2.0-test.5, after another review of all changes:
+Changed since 0.2.0-test.6:
+- With Steam set to German, everything in CopyDeck is now in German, including the file browser, **Select Games**, the copy and uninstall windows, the copy progress and error messages
+
+Changed in 0.2.0-test.6, after another review of all changes:
 - Continuing an interrupted Move or copy starts a large file again if it changed in the meantime. Before, the copy could end up with a mix of old and new data
 - Files that were removed from a game while its copy was interrupted don't come back
 - Overwrite and Move also protect Lutris games that have no .exe in their settings, and games whose settings are missing
@@ -18,7 +21,7 @@ Changed in 0.2.0-test.4:
 - Only the code was tidied up: whole game folders have a module of their own, and duplicated code is shared. Nothing should behave differently
 
 Changed in 0.2.0-test.3:
-- German texts when Steam is set to German. The file browser and the older copy and uninstall windows are still in English
+- German texts when Steam is set to German.
 - **Sort Lutris Games** at the top of the panel, once a drive has collection folders
 - "Offer Move" is now called "Show Move" in both places
 - Move keeps the original if anything in Lutris would still lead into it, and follows paths written with `~` or through a link

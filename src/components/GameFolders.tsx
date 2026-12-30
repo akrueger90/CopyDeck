@@ -29,6 +29,7 @@ import {
   type DriveFolders,
 } from "../lib/gameFolders";
 import { t } from "../lib/i18n";
+import { driveName } from "../lib/driveName";
 import { getCollectionNames } from "../lib/collections";
 import { cleanFolderName } from "../lib/folderNames";
 import { type Drive, type GameFolderAction, type LutrisLibraryGame } from "../utils/backendApi";
@@ -75,7 +76,7 @@ async function sortGamesOn(drive: Drive): Promise<void> {
     if (games.length > 0) {
       showGameFolderDialog({ drive, games, action: "sort" });
     } else {
-      toaster.toast({ title: "CopyDeck", body: t("There are no Lutris games in this folder on {drive}.", { drive: drive.label }) });
+      toaster.toast({ title: "CopyDeck", body: t("There are no Lutris games in this folder on {drive}.", { drive: driveName(drive) }) });
     }
   } catch (e) {
     showLutrisError(e);
@@ -129,9 +130,9 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
 
   const browse = () => {
     closeModal?.();
-    browseForFolder(joinPath(drive.path, cleanBase(value.base)), t("Choose the folder for games on {drive}", { drive: drive.label }), (path) => {
+    browseForFolder(joinPath(drive.path, cleanBase(value.base)), t("Choose the folder for games on {drive}", { drive: driveName(drive) }), (path) => {
       const inside = driveOf(path, [drive]);
-      if (!inside) toaster.toast({ title: "CopyDeck", body: t("That folder isn't on {drive}.", { drive: drive.label }) });
+      if (!inside) toaster.toast({ title: "CopyDeck", body: t("That folder isn't on {drive}.", { drive: driveName(drive) }) });
       const base = inside ? path.slice(path.indexOf(drive.path) + drive.path.length) : value.base;
       showModal(<DriveDialog drive={drive} draft={{ ...value, base: cleanBase(base) }} />, window);
     });
@@ -150,7 +151,7 @@ const DriveDialog = ({ drive, draft, closeModal }: { drive: Drive; draft?: Drive
 
   return (
     <ConfirmModal
-      strTitle={t("Lutris games on {drive}", { drive: drive.label })}
+      strTitle={t("Lutris games on {drive}", { drive: driveName(drive) })}
       strOKButtonText={t("Save")}
       strCancelButtonText={t("Cancel")}
       onOK={save}
@@ -200,7 +201,7 @@ export const GameFolderSettings = () => {
         return (
           <PanelSectionRow key={drive.path}>
             <Field
-              label={<span style={{ fontSize: 13 }}>{drive.label}</span>}
+              label={<span style={{ fontSize: 13 }}>{driveName(drive)}</span>}
               childrenLayout="below"
               bottomSeparator="none"
             >

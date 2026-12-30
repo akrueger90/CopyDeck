@@ -10,6 +10,8 @@ import {
 } from "../utils/backendApi";
 import { subscribeToProgress, forceRefresh } from "../lib/jobNotifier";
 import { resolveConflictMode } from "../utils/copyConflicts";
+import { t, tm } from "../lib/i18n";
+import { driveName } from "../lib/driveName";
 
 // ── Custom Tab Types ──────────────────────────────────────────────────────────
 interface CustomTab {
@@ -202,7 +204,7 @@ const FileViewerModal: VFC<FileViewerModalProps> = ({ entry, kind, closeModal, a
   const [pages, setPages]     = useState<string[]>([]);
   const [pageIdx, setPageIdx] = useState(0);
   const [err, setErr]         = useState<string | null>(null);
-  const [status, setStatus]   = useState("Loading…");
+  const [status, setStatus]   = useState(t("Loading…"));
   const [currentEntry, setCurrentEntry] = useState(entry);
 
   // Audio-specific state
@@ -333,26 +335,26 @@ const FileViewerModal: VFC<FileViewerModalProps> = ({ entry, kind, closeModal, a
     let cancelled = false;
     setPages([]);
     setErr(null);
-    setStatus("Loading…");
+    setStatus(t("Loading…"));
     (async () => {
       try {
         if (kind === "image") {
           const r = await readBinaryFile(currentEntry.path);
           if (cancelled) return;
-          if (!r.success || !r.data) { setErr(r.error ?? "Failed to read"); setStatus(""); return; }
+          if (!r.success || !r.data) { setErr(tm(r.error ?? "Failed to read")); setStatus(""); return; }
           setPages([`data:${r.mime};base64,${r.data}`]);
           setStatus("");
         } else if (kind === "audio") {
           const r = await readBinaryFile(currentEntry.path);
           if (cancelled) return;
-          if (!r.success || !r.data) { setErr(r.error ?? "Failed to read"); setStatus(""); return; }
+          if (!r.success || !r.data) { setErr(tm(r.error ?? "Failed to read")); setStatus(""); return; }
           setPages([`data:${r.mime};base64,${r.data}`]);
           setStatus("");
         } else {
-          setStatus("Rendering PDF…");
+          setStatus(t("Rendering PDF…"));
           const r = await renderPdfPages(currentEntry.path, 185);
           if (cancelled) return;
-          if (!r.success || !r.pages) { setErr(r.error ?? "Failed to render PDF"); setStatus(""); return; }
+          if (!r.success || !r.pages) { setErr(tm(r.error ?? "Failed to render PDF")); setStatus(""); return; }
           setPages(r.pages.map((b64) => `data:image/png;base64,${b64}`));
           setStatus("");
         }
@@ -395,11 +397,11 @@ const FileViewerModal: VFC<FileViewerModalProps> = ({ entry, kind, closeModal, a
       <Focusable
         noFocusRing
         onCancelButton={closeModal}
-        onCancelActionDescription="Close"
+        onCancelActionDescription={t("Close")}
         onSecondaryButton={isAudio ? skipBack : (canNavigate ? prevPage : undefined)}
-        onSecondaryActionDescription={isAudio ? "X - −15s" : (canNavigate ? "X - Previous" : undefined)}
+        onSecondaryActionDescription={isAudio ? "X - −15s" : (canNavigate ? t("X - Previous") : undefined)}
         onOptionsButton={isAudio ? skipForward : (canNavigate ? nextPage : undefined)}
-        onOptionsActionDescription={isAudio ? "Y - +15s" : (canNavigate ? "Y - Next" : undefined)}
+        onOptionsActionDescription={isAudio ? "Y - +15s" : (canNavigate ? t("Y - Next") : undefined)}
       >
         <DialogBody>
           <DialogControlsSection>
@@ -482,15 +484,15 @@ const FileViewerModal: VFC<FileViewerModalProps> = ({ entry, kind, closeModal, a
             {/* ── Bottom nav buttons (pdf/image only) ── */}
             {canNavigate && !status && !err && (
               <Focusable flow-children="right" style={{ display: "flex", justifyContent: "center", gap: 8, paddingTop: 8 }}>
-                <DialogButton style={btnStyle} onClick={prevPage}>&#8249; Prev</DialogButton>
-                <DialogButton style={btnStyle} onClick={nextPage}>Next &#8250;</DialogButton>
+                <DialogButton style={btnStyle} onClick={prevPage}>&#8249; {t("Prev")}</DialogButton>
+                <DialogButton style={btnStyle} onClick={nextPage}>{t("Next")} &#8250;</DialogButton>
               </Focusable>
             )}
 
             {/* ── Hint row ── */}
             {!status && !err && (
               <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingTop: 4 }}>
-                {isAudio ? "X / Y  ·  −15s / +15s    " : canNavigate ? "X / Y  ·  prev / next    " : ""}B  ·  close
+                {isAudio ? "X / Y  ·  −15s / +15s    " : canNavigate ? t("X / Y  ·  prev / next") + "    " : ""}{t("B  ·  close")}
               </div>
             )}
           </DialogControlsSection>
@@ -547,9 +549,11 @@ function makeDriveState(rootPath: string): DriveState {
 }
 function rootPathFor(drive: Drive): string { return drive.is_internal ? "/home/deck" : (drive.path || ""); }
 function toastLabel(names: string[]): string {
-  if (!names.length) return "items";
+  if (!names.length) return t("items");
   if (names.length === 1) return names[0];
-  return `${names[0]} & ${names.length - 1} other${names.length - 1 === 1 ? "" : "s"}`;
+  return names.length === 2
+    ? t("{name} & 1 other", { name: names[0] })
+    : t("{name} & {count} others", { name: names[0], count: names.length - 1 });
 }
 
 function fileIcon(name: string): string {
@@ -582,7 +586,7 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
   useEffect(() => {
     readTextFile(entry.path).then((r) => {
       if (r.success) setLines((r.text ?? "").split("\n"));
-      else setLoadErr(r.error ?? "Failed to load");
+      else setLoadErr(tm(r.error ?? "Failed to load"));
     });
   }, [entry.path]);
 
@@ -592,12 +596,12 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
     const res = await writeTextFile(entry.path, lines.join("\n"));
     setSaving(false);
     if (res.success) {
-      toaster.toast({ title: "Saved", body: entry.name });
+      toaster.toast({ title: t("Saved"), body: entry.name });
       setDirty(false);
       onSaved();
       closeModal?.();
     } else {
-      toaster.toast({ title: "Save failed", body: res.error ?? "Unknown error" });
+      toaster.toast({ title: t("Save failed"), body: tm(res.error ?? "Unknown error") });
     }
   }, [lines, entry, onSaved, closeModal]);
 
@@ -639,16 +643,16 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
       <Focusable
         noFocusRing
         onCancelButton={closeModal}
-        onCancelActionDescription="Close"
+        onCancelActionDescription={t("Close")}
         // X button = remove line
         onSecondaryButton={() => { if (lines !== null && editIdx === null) removeLine(focusedIdx); }}
-        onSecondaryActionDescription="X - Remove line"
+        onSecondaryActionDescription={t("X - Remove line")}
         // Y button = add line
         onOptionsButton={() => { if (lines !== null && editIdx === null) insertLineAfter(focusedIdx); }}
-        onOptionsActionDescription="Y - Add line below"
+        onOptionsActionDescription={t("Y - Add line below")}
         // Menu button = save
         onMenuButton={handleSave}
-        onMenuActionDescription={saving ? "Saving…" : "≡ Save"}
+        onMenuActionDescription={saving ? t("Saving…") : `≡ ${t("Save")}`}
       >
         <DialogBody>
           <DialogControlsSection>
@@ -662,8 +666,8 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
                 ✏️ {entry.name}{dirty ? " •" : ""}
               </span>
               <span style={{ flexShrink: 0, marginLeft: 12, color: "#555", fontSize: 10 }}>
-                {lines !== null ? `${lines.length} line${lines.length !== 1 ? "s" : ""}` : ""}
-                {saving ? "  · Saving…" : dirty ? "  · Unsaved" : ""}
+                {lines !== null ? (lines.length === 1 ? t("1 line") : t("{count} lines", { count: lines.length })) : ""}
+                {saving ? `  · ${t("Saving…")}` : dirty ? `  · ${t("Unsaved")}` : ""}
               </span>
             </div>
 
@@ -671,7 +675,7 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
             {loadErr ? (
               <div style={{ color: "#fa5252", fontSize: 13, padding: 8 }}>{loadErr}</div>
             ) : lines === null ? (
-              <div style={{ color: "#555", fontSize: 13, padding: 8 }}>Loading…</div>
+              <div style={{ color: "#555", fontSize: 13, padding: 8 }}>{t("Loading…")}</div>
             ) : (
               <div style={{
                 height: "55vh",
@@ -700,7 +704,7 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
                     {editIdx === i ? (
                       <Focusable
                         onCancelButton={() => setEditIdx(null)}
-                        onCancelActionDescription="Stop editing"
+                        onCancelActionDescription={t("Stop editing")}
                         style={{ flex: 1, minWidth: 0, width: "100%" }}
                       >
                         <TextFieldWithContextMenu
@@ -735,15 +739,15 @@ const TextEditorModal: VFC<TextEditorModalProps> = ({ entry, closeModal, onSaved
             {!loadErr && lines !== null && (
               <Focusable flow-children="right" style={{ display: "flex", justifyContent: "center", gap: 8, paddingTop: 8 }}>
                 <DialogButton className="Primary" style={editorBtnStyle} onClick={handleSave}>
-                  {saving ? "Saving…" : "Save"}
+                  {saving ? t("Saving…") : t("Save")}
                 </DialogButton>
-                <DialogButton style={editorBtnStyle} onClick={closeModal}>Close</DialogButton>
+                <DialogButton style={editorBtnStyle} onClick={closeModal}>{t("Close")}</DialogButton>
               </Focusable>
             )}
 
             {/* ── Hint row ── */}
             <div style={{ fontSize: 10, color: "#555", textAlign: "center", paddingTop: 4 }}>
-              A=edit · X=remove · B=close · Y=add · ≡=save
+              {t("A=edit · X=remove · B=close · Y=add · ≡=save")}
             </div>
           </DialogControlsSection>
         </DialogBody>
@@ -782,24 +786,24 @@ const SizeModal: VFC<SizeModalProps> = ({ paths, label, closeModal }) => {
 
   return (
     <ConfirmModal
-      strTitle={`Size — ${label}`}
-      strOKButtonText="Done"
+      strTitle={t("Size — {name}", { name: label })}
+      strOKButtonText={t("Done")}
       onOK={closeModal}
       onCancel={closeModal}
     >
       <div style={{ padding: "8px 0", fontSize: 15, color: "#cdd6f4", textAlign: "center" }}>
         {size === null ? (
-          <span style={{ color: "#888" }}>Calculating…</span>
+          <span style={{ color: "#888" }}>{t("Calculating…")}</span>
         ) : (
           <>
             <span style={{ fontWeight: 600 }}>{formatSize(size)}</span>
-            {!done && <span style={{ fontSize: 11, color: "#555", marginLeft: 8 }}>scanning…</span>}
+            {!done && <span style={{ fontSize: 11, color: "#555", marginLeft: 8 }}>{t("scanning…")}</span>}
           </>
         )}
       </div>
       {done && size !== null && (
         <div style={{ fontSize: 11, color: "#555", textAlign: "center", marginTop: 4 }}>
-          {size.toLocaleString()} bytes
+          {t("{count} bytes", { count: size.toLocaleString() })}
         </div>
       )}
     </ConfirmModal>
@@ -872,7 +876,7 @@ const OverlayInput: VFC<OverlayInputProps> = ({ label, value, onChange, onCommit
   <Focusable
     style={{ position: "absolute", inset: 0, zIndex: 99, display: "flex", flexDirection: "column",
       alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.75)" }}
-    onCancelButton={onCancel} onCancelActionDescription="Cancel"
+    onCancelButton={onCancel} onCancelActionDescription={t("Cancel")}
     noFocusRing
   >
     <div style={{ width: "80%", background: "#1e1e2e", borderRadius: 8, padding: "16px 20px",
@@ -884,7 +888,7 @@ const OverlayInput: VFC<OverlayInputProps> = ({ label, value, onChange, onCommit
           if (e.key === "Escape") { e.preventDefault(); onCancel(); }
         }}
         style={{ width: "100%", fontSize: 13, boxSizing: "border-box" }} />
-      <div style={{ fontSize: 11, color: "#555", marginTop: 6, textAlign: "right" }}>Enter = confirm  ·  B = cancel</div>
+      <div style={{ fontSize: 11, color: "#555", marginTop: 6, textAlign: "right" }}>{t("Enter = confirm · B = cancel")}</div>
     </div>
   </Focusable>
 );
@@ -1213,11 +1217,11 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
     }));
     const result = await queueFileOps(jobs);
     if (result.success) {
-      toaster.toast({ title: fileOp === "copy" ? "Copying queued" : "Moving queued", body: toastLabel(clip.names) });
+      toaster.toast({ title: fileOp === "copy" ? t("Copying queued") : t("Moving queued"), body: toastLabel(clip.names) });
       if (fileOp === "move") onFileClipboard(null);
       forceRefresh();
     } else {
-      toaster.toast({ title: "Queue failed", body: result.error ?? "Unknown error" });
+      toaster.toast({ title: t("Queue failed"), body: tm(result.error ?? "Unknown error") });
     }
   }, [fileClipboard, currentPath, onFileClipboard]);
 
@@ -1226,17 +1230,17 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
     if (gc?.kind !== "symlink" || !currentPath) return;
     const linkPath = `${currentPath}/${gc.name}`;
     const res = await createSymlink(gc.path, linkPath);
-    if (res.success) { toaster.toast({ title: "Symlink created", body: gc.name }); updateGlobalClip(null); loadPath(currentPath); }
-    else { toaster.toast({ title: "Symlink failed", body: res.error ?? "Unknown error" }); }
+    if (res.success) { toaster.toast({ title: t("Symlink created"), body: gc.name }); updateGlobalClip(null); loadPath(currentPath); }
+    else { toaster.toast({ title: t("Symlink failed"), body: tm(res.error ?? "Unknown error") }); }
   }, [currentPath, loadPath]);
 
   const openPathEdit = () => {
     let path = currentPath;
     showModal(<ConfirmModal
-      strTitle="Go to Path"
-      strDescription="Enter a path to navigate to:"
-      strOKButtonText="Go"
-      strCancelButtonText="Cancel"
+      strTitle={t("Go to Path")}
+      strDescription={t("Enter a path to navigate to:")}
+      strOKButtonText={t("Go")}
+      strCancelButtonText={t("Cancel")}
       onOK={() => { const t = path.trim(); if (t) onStateChange({ stack: [t] }); }}
     >
       <TextFieldWithContextMenu autoFocus
@@ -1258,24 +1262,24 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
           if (!linkName.trim()) return;
           const result = await renameSymlink(entry.path, linkName.trim(), linkTarget.trim() || entry.link_target || "");
           if (result.success) loadPath(currentPath);
-          else toaster.toast({ title: "Rename failed", body: result.error ?? "Unknown error" });
+          else toaster.toast({ title: t("Rename failed"), body: tm(result.error ?? "Unknown error") });
           closeModal?.();
         };
         return (
           <ConfirmModal
-            strTitle="🔗 Rename Symlink"
-            strOKButtonText="Rename"
-            strCancelButtonText="Cancel"
+            strTitle={t("🔗 Rename Symlink")}
+            strOKButtonText={t("Rename")}
+            strCancelButtonText={t("Cancel")}
             onOK={doRename}
             onCancel={closeModal}
           >
             <div style={{ marginTop: 8 }}>
-              <div style={{ fontSize: 11, color: "#888", marginBottom: 4 }}>Link name</div>
+              <div style={{ fontSize: 11, color: "#888", marginBottom: 4 }}>{t("Link name")}</div>
               <TextFieldWithContextMenu autoFocus value={linkName}
                 onChange={(e: any) => setLinkName(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); doRename(); } }}
                 style={{ width: "100%", fontSize: 13, marginBottom: 10 }} />
-              <div style={{ fontSize: 11, color: "#888", marginBottom: 4 }}>Target path</div>
+              <div style={{ fontSize: 11, color: "#888", marginBottom: 4 }}>{t("Target path")}</div>
               <TextFieldWithContextMenu value={linkTarget}
                 onChange={(e: any) => setLinkTarget(e.target.value)}
                 onKeyDown={(e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); doRename(); } }}
@@ -1288,15 +1292,15 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
     } else {
       let name = entry.name;
       showModal(<ConfirmModal
-        strTitle={`Rename "${entry.name}"`}
-        strDescription="Enter a new name:"
-        strOKButtonText="Rename"
-        strCancelButtonText="Cancel"
+        strTitle={t("Rename \"{name}\"", { name: entry.name })}
+        strDescription={t("Enter a new name:")}
+        strOKButtonText={t("Rename")}
+        strCancelButtonText={t("Cancel")}
         onOK={async () => {
           if (!name.trim()) return;
           const result = await renamePath(entry.path, name.trim());
           if (result.success) loadPath(currentPath);
-          else toaster.toast({ title: "Rename failed", body: result.error ?? "Unknown error" });
+          else toaster.toast({ title: t("Rename failed"), body: tm(result.error ?? "Unknown error") });
         }}
       >
         <TextFieldWithContextMenu autoFocus
@@ -1315,13 +1319,13 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
   const doDelete = useCallback((targets: FsEntry[]) => {
     const label = toastLabel(targets.map((t) => t.name));
     showModal(<ConfirmModal
-      strTitle={targets.length > 1 ? `Delete ${targets.length} items?` : `Delete "${targets[0].name}"?`}
-      strDescription={targets.length > 1 ? `Permanently delete ${targets.length} items? This cannot be undone.` : `Permanently delete "${targets[0].name}"? This cannot be undone.`}
-      strOKButtonText="Delete" strCancelButtonText="Cancel"
+      strTitle={targets.length > 1 ? t("Delete {count} items?", { count: targets.length }) : t("Delete \"{name}\"?", { name: targets[0].name })}
+      strDescription={targets.length > 1 ? t("Permanently delete {count} items? This cannot be undone.", { count: targets.length }) : t("Permanently delete \"{name}\"? This cannot be undone.", { name: targets[0].name })}
+      strOKButtonText={t("Delete")} strCancelButtonText={t("Cancel")}
       onOK={async () => {
         let failed = 0;
-        for (const t of targets) { const res = await deletePath(t.path); if (!res.success) { failed++; toaster.toast({ title: "Delete failed", body: res.error ?? t.name }); } }
-        if (!failed) toaster.toast({ title: "Deleted", body: label });
+        for (const target of targets) { const res = await deletePath(target.path); if (!res.success) { failed++; toaster.toast({ title: t("Delete failed"), body: res.error ? tm(res.error) : target.name }); } }
+        if (!failed) toaster.toast({ title: t("Deleted"), body: label });
         onStateChange({ mode: "navigate", selected: new Set() }); loadPath(currentPath);
       }} />, window);
   }, [currentPath, loadPath, onStateChange]);
@@ -1346,8 +1350,8 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
       const groupId = `extract_${Date.now()}`;
       queueExtract([{ src: entry.path, dst_dir: dst, password, label: entry.name, group_id: groupId }])
         .then(r => {
-          if (r.success) { toaster.toast({ title: "Extraction queued", body: entry.name }); forceRefresh(); }
-          else toaster.toast({ title: "Queue failed", body: r.error ?? "Unknown error" });
+          if (r.success) { toaster.toast({ title: t("Extraction queued"), body: entry.name }); forceRefresh(); }
+          else toaster.toast({ title: t("Queue failed"), body: tm(r.error ?? "Unknown error") });
         });
     };
 
@@ -1359,10 +1363,10 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
     const promptExtractWithPassword = (entry: FsEntry) => {
       let pw = "";
       showModal(<ConfirmModal
-        strTitle="Archive Password"
-        strDescription={`Enter password for "${entry.name}"`}
-        strOKButtonText="Extract"
-        strCancelButtonText="Cancel"
+        strTitle={t("Archive Password")}
+        strDescription={t("Enter password for \"{name}\"", { name: entry.name })}
+        strOKButtonText={t("Extract")}
+        strCancelButtonText={t("Cancel")}
         onOK={() => doExtract(entry, pw)}
       >
         <TextFieldWithContextMenu autoFocus
@@ -1375,96 +1379,96 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
     const openSizeMenu = () => {
       const paths = hasTargets ? targets.map(t => t.path) : [currentPath];
       const label = hasTargets
-        ? targets.length === 1 ? targets[0].name : `${targets.length} items`
+        ? targets.length === 1 ? targets[0].name : t("{count} items", { count: targets.length })
         : currentPath.split("/").pop() || currentPath;
       showModal(<SizeModal paths={paths} label={label} />, window);
     };
 
-    showContextMenu(<Menu label="Actions" cancelText="Close">
+    showContextMenu(<Menu label={t("Actions")} cancelText={t("Close")}>
       <MenuItem disabled={!hasTargets} onSelected={() => {
         const names = targets.map((t) => t.name);
         onFileClipboard({ op: "copy", paths: targets.map((t) => t.path), names, sourceDir: currentPath });
         onStateChange({ mode: "navigate", selected: new Set() });
-        toaster.toast({ title: "Copied", body: toastLabel(names) });
-      }}>{`Copy${hasTargets ? ` (${targets.length})` : ""}`}</MenuItem>
+        toaster.toast({ title: t("Copied"), body: toastLabel(names) });
+      }}>{t("Copy")}{hasTargets ? ` (${targets.length})` : ""}</MenuItem>
       <MenuItem disabled={!hasFileClip} onSelected={doPaste}>
-        {hasFileClip ? `Paste "${toastLabel(fileClipboard!.names)}" here` : "Paste"}
+        {hasFileClip ? t("Paste \"{name}\" here", { name: toastLabel(fileClipboard!.names) }) : t("Paste")}
       </MenuItem>
       <MenuItem disabled={!hasTargets} onSelected={() => { if (hasTargets) doDelete(targets); }}>
-        {`Delete${hasTargets ? ` (${targets.length})` : ""}`}
+        {t("Delete")}{hasTargets ? ` (${targets.length})` : ""}
       </MenuItem>
       <MenuItem disabled={!hasTargets} onSelected={() => {
         const names = targets.map((t) => t.name);
         onFileClipboard({ op: "cut", paths: targets.map((t) => t.path), names, sourceDir: currentPath });
         onStateChange({ mode: "navigate", selected: new Set() });
-        toaster.toast({ title: "Cut", body: toastLabel(names) });
-      }}>{`Cut${hasTargets ? ` (${targets.length})` : ""}`}</MenuItem>
-      <MenuGroup label="Actions">
-        <MenuItem onSelected={() => onStateChange({ mode: "select", selected: new Set() })}>Select</MenuItem>
-        <MenuItem onSelected={() => onStateChange({ mode: "select", selected: new Set(entries.map((e) => e.path)) })}>Select All</MenuItem>
+        toaster.toast({ title: t("Cut"), body: toastLabel(names) });
+      }}>{t("Cut")}{hasTargets ? ` (${targets.length})` : ""}</MenuItem>
+      <MenuGroup label={t("Actions")}>
+        <MenuItem onSelected={() => onStateChange({ mode: "select", selected: new Set() })}>{t("Select")}</MenuItem>
+        <MenuItem onSelected={() => onStateChange({ mode: "select", selected: new Set(entries.map((e) => e.path)) })}>{t("Select All")}</MenuItem>
         <MenuItem disabled={!singleTarget} onSelected={async () => {
           if (!singleTarget) return;
           updateGlobalClip({ kind: "path", path: singleTarget.path, name: singleTarget.name });
           onStateChange({ mode: "navigate", selected: new Set() });
           const ok = await copyTextToClipboard(singleTarget.path);
-          toaster.toast({ title: ok ? "Path copied" : "Path saved (clipboard unavailable)", body: singleTarget.path });
-        }}>Copy Path</MenuItem>
-        <MenuItem disabled={!singleTarget} onSelected={() => { if (singleTarget) openRename(singleTarget); }}>Rename</MenuItem>
+          toaster.toast({ title: ok ? t("Path copied") : t("Path saved (clipboard unavailable)"), body: singleTarget.path });
+        }}>{t("Copy Path")}</MenuItem>
+        <MenuItem disabled={!singleTarget} onSelected={() => { if (singleTarget) openRename(singleTarget); }}>{t("Rename")}</MenuItem>
         <MenuItem onSelected={() => {
-          let name = "New Document.txt";
+          let name = t("New Document.txt");
           showModal(<ConfirmModal
-            strTitle="New Document"
-            strDescription="Enter a name for the new text document:"
-            strOKButtonText="Create"
-            strCancelButtonText="Cancel"
+            strTitle={t("New Document")}
+            strDescription={t("Enter a name for the new text document:")}
+            strOKButtonText={t("Create")}
+            strCancelButtonText={t("Cancel")}
             onOK={async () => {
               const finalName = name.endsWith(".txt") ? name : `${name}.txt`;
               const res = await createFile(`${currentPath}/${finalName}`);
-              if (res.success) { toaster.toast({ title: "File created", body: res.name ?? finalName }); loadPath(currentPath); }
-              else toaster.toast({ title: "Failed", body: res.error ?? "Unknown error" });
+              if (res.success) { toaster.toast({ title: t("File created"), body: res.name ?? finalName }); loadPath(currentPath); }
+              else toaster.toast({ title: t("Failed"), body: tm(res.error ?? "Unknown error") });
             }}
           >
             <TextFieldWithContextMenu autoFocus
-              defaultValue="New Document.txt"
-              onChange={(e: any) => { name = e.target.value.trim() || "New Document.txt"; }}
+              defaultValue={t("New Document.txt")}
+              onChange={(e: any) => { name = e.target.value.trim() || t("New Document.txt"); }}
               onKeyDown={(e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); } }}
               style={{ width: "100%", marginTop: 8, fontSize: 13 }} />
           </ConfirmModal>, window);
-        }}>Create New Document</MenuItem>
+        }}>{t("Create New Document")}</MenuItem>
         <MenuItem onSelected={() => {
-          let name = "New Folder";
+          let name = t("New Folder");
           showModal(<ConfirmModal
-            strTitle="New Folder"
-            strDescription="Enter a name for the new folder:"
-            strOKButtonText="Create"
-            strCancelButtonText="Cancel"
+            strTitle={t("New Folder")}
+            strDescription={t("Enter a name for the new folder:")}
+            strOKButtonText={t("Create")}
+            strCancelButtonText={t("Cancel")}
             onOK={async () => {
               const res = await createDir(`${currentPath}/${name}`);
-              if (res.success) { toaster.toast({ title: "Folder created", body: res.name ?? name }); loadPath(currentPath); }
-              else toaster.toast({ title: "Failed", body: res.error ?? "Unknown error" });
+              if (res.success) { toaster.toast({ title: t("Folder created"), body: res.name ?? name }); loadPath(currentPath); }
+              else toaster.toast({ title: t("Failed"), body: tm(res.error ?? "Unknown error") });
             }}
           >
             <TextFieldWithContextMenu autoFocus
-              defaultValue="New Folder"
-              onChange={(e: any) => { name = e.target.value.trim() || "New Folder"; }}
+              defaultValue={t("New Folder")}
+              onChange={(e: any) => { name = e.target.value.trim() || t("New Folder"); }}
               onKeyDown={(e: React.KeyboardEvent) => { if (e.key === "Enter") { e.preventDefault(); } }}
               style={{ width: "100%", marginTop: 8, fontSize: 13 }} />
           </ConfirmModal>, window);
-        }}>Create New Folder</MenuItem>
+        }}>{t("Create New Folder")}</MenuItem>
         <MenuItem disabled={!canAddNonSteam} onSelected={async () => {
           if (!singleTarget) return;
           try {
             const name = singleTarget.name.replace(/\.[^.]+$/, "");
             const dir = singleTarget.path.substring(0, singleTarget.path.lastIndexOf("/"));
             const appid = await (window as any).SteamClient.Apps.AddShortcut(name, singleTarget.path, dir, "");
-            toaster.toast({ title: "Added to Steam", body: name });
+            toaster.toast({ title: t("Added to Steam"), body: name });
             try { (window as any).SteamClient.Apps.SetShortcutName(appid, name); } catch {}
           } catch (e: any) {
-            toaster.toast({ title: "Failed to add", body: String(e?.message ?? e) });
+            toaster.toast({ title: t("Failed to add"), body: String(e?.message ?? e) });
           }
-        }}>Add to Steam</MenuItem>
+        }}>{t("Add to Steam")}</MenuItem>
       </MenuGroup>
-      <MenuGroup label="Extra">
+      <MenuGroup label={t("Extra")}>
         <MenuItem disabled={!singleTarget?.is_dir} onSelected={() => {
           if (!singleTarget?.is_dir) return;
           const tabPath = singleTarget.path;
@@ -1480,28 +1484,28 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
             driveDevice: matchingDrive?.device,
           };
           onAddTab(newTab);
-          toaster.toast({ title: "Tab Added", body: dirName });
-        }}>Add Tab (Directory)</MenuItem>
+          toaster.toast({ title: t("Tab Added"), body: dirName });
+        }}>{t("Add Tab (Directory)")}</MenuItem>
         <MenuItem onSelected={() => onStateChange({ showHidden: !showHidden })}>
-          {showHidden ? "Hide Hidden Files" : "Show Hidden Files"}
+          {showHidden ? t("Hide Hidden Files") : t("Show Hidden Files")}
         </MenuItem>
         <MenuItem onSelected={() => setShowItemCount(v => !v)}>
-          {showItemCount ? "Hide Number of Items" : "Show Number of Items"}
+          {showItemCount ? t("Hide Number of Items") : t("Show Number of Items")}
         </MenuItem>
         <MenuItem onSelected={() => setShowAppIdNames(v => !v)}>
-          {showAppIdNames ? "Hide AppId Names" : "Show AppId Names"}
+          {showAppIdNames ? t("Hide AppId Names") : t("Show AppId Names")}
         </MenuItem>
 
-        <MenuItem onSelected={openSizeMenu}>Show Size</MenuItem>
-        <MenuGroup label="Sort by">
+        <MenuItem onSelected={openSizeMenu}>{t("Show Size")}</MenuItem>
+        <MenuGroup label={t("Sort by")}>
           {(["alpha", "appid", "size", "modified", "created", "type"] as const).map((mode) => {
             const labels: Record<string, string> = {
-              alpha: "Alphabetically",
-              appid: "AppId (steamapps)",
-              size: "Size",
-              modified: "Date Modified",
-              created: "Date Created",
-              type: "Type",
+              alpha: t("Alphabetically"),
+              appid: t("AppId (steamapps)"),
+              size: t("Size"),
+              modified: t("Date Modified"),
+              created: t("Date Created"),
+              type: t("Type"),
             };
             return (
               <MenuItem key={mode} onSelected={() => setFileSortMode(mode)}>
@@ -1510,7 +1514,7 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
             );
           })}
         </MenuGroup>
-        <MenuGroup label="Symlinks">
+        <MenuGroup label={t("Symlinks")}>
           <MenuItem disabled={!(singleTarget?.is_symlink && singleTarget?.link_target)} onSelected={() => {
             if (!singleTarget?.link_target) return;
             const target = singleTarget.link_target;
@@ -1519,18 +1523,18 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
               : `${singleTarget.path.substring(0, singleTarget.path.lastIndexOf("/"))}/${target}`;
             const targetDir = absTarget.substring(0, absTarget.lastIndexOf("/")) || absTarget;
             onNavigateToDrive(absTarget, targetDir);
-          }}>Show Target Path</MenuItem>
+          }}>{t("Show Target Path")}</MenuItem>
           <MenuItem disabled={!singleTarget} onSelected={() => {
             if (!singleTarget) return;
             updateGlobalClip({ kind: "symlink", path: singleTarget.path, name: singleTarget.name });
             onStateChange({ mode: "navigate", selected: new Set() });
-            toaster.toast({ title: "Symlink target set", body: "Navigate to destination and use Create Symlink Here" });
-          }}>Copy Path (Symlink)</MenuItem>
+            toaster.toast({ title: t("Symlink target set"), body: t("Navigate to destination and use Create Symlink Here") });
+          }}>{t("Copy Path (Symlink)")}</MenuItem>
           <MenuItem disabled={!hasSymlinkClip} onSelected={doSymlinkPaste}>
-            {hasSymlinkClip ? `Create Symlink → "${gc!.name}" here` : "Create Symlink Here"}
+            {hasSymlinkClip ? t("Create Symlink → \"{name}\" here", { name: gc!.name }) : t("Create Symlink Here")}
           </MenuItem>
         </MenuGroup>
-        <MenuGroup label="Compression">
+        <MenuGroup label={t("Compression")}>
           <MenuItem disabled={!hasTargets} onSelected={async () => {
             const label = toastLabel(targets.map(t => t.name));
             const baseName = targets.length === 1
@@ -1543,9 +1547,9 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
               fmt: "targz",
               label: `${label}.tar.gz`,
             }]);
-            if (r.success) { toaster.toast({ title: "Compression queued", body: `${label} → ${baseName}.tar.gz` }); forceRefresh(); }
-            else toaster.toast({ title: "Compress failed", body: r.error ?? "Unknown error" });
-          }}>Compress .tar.gz</MenuItem>
+            if (r.success) { toaster.toast({ title: t("Compression queued"), body: `${label} → ${baseName}.tar.gz` }); forceRefresh(); }
+            else toaster.toast({ title: t("Compress failed"), body: tm(r.error ?? "Unknown error") });
+          }}>{t("Compress .tar.gz")}</MenuItem>
           <MenuItem disabled={!hasTargets} onSelected={async () => {
             const label = toastLabel(targets.map(t => t.name));
             const baseName = targets.length === 1
@@ -1558,22 +1562,22 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
               fmt: "zip",
               label: `${label}.zip`,
             }]);
-            if (r.success) { toaster.toast({ title: "Compression queued", body: `${label} → ${baseName}.zip` }); forceRefresh(); }
-            else toaster.toast({ title: "Compress failed", body: r.error ?? "Unknown error" });
-          }}>Compress .zip</MenuItem>
+            if (r.success) { toaster.toast({ title: t("Compression queued"), body: `${label} → ${baseName}.zip` }); forceRefresh(); }
+            else toaster.toast({ title: t("Compress failed"), body: tm(r.error ?? "Unknown error") });
+          }}>{t("Compress .zip")}</MenuItem>
           <MenuItem disabled={!canExtract} onSelected={() => {
             if (singleTarget) promptExtract(singleTarget);
-          }}>Unzip / Extract</MenuItem>
+          }}>{t("Unzip / Extract")}</MenuItem>
           <MenuItem disabled={!canExtract} onSelected={() => {
             if (singleTarget) promptExtractWithPassword(singleTarget);
-          }}>Extract with Password…</MenuItem>
+          }}>{t("Extract with Password…")}</MenuItem>
         </MenuGroup>
       </MenuGroup>
-      <MenuGroup label="Bookmarks">
+      <MenuGroup label={t("Bookmarks")}>
         <MenuItem onSelected={async () => {
           const home = await getHomeDir().catch(() => "");
           if (home) onStateChange({ stack: [...stack, home], mode: "navigate", selected: new Set(), focusedPath: null });
-        }}>🏠 Go Home</MenuItem>
+        }}>🏠 {t("Go Home")}</MenuItem>
         {bookmarks.map((bm, i) => (
           <MenuItem key={i} onSelected={() => {
             onStateChange({ stack: [...stack, bm], mode: "navigate", selected: new Set(), focusedPath: null });
@@ -1581,18 +1585,18 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
         ))}
         {bookmarks.length > 0 && (
           <MenuItem onSelected={() => onBookmarksChange([])}>
-            <span style={{ color: "#888" }}>Clear All Bookmarks</span>
+            <span style={{ color: "#888" }}>{t("Clear All Bookmarks")}</span>
           </MenuItem>
         )}
         <MenuItem onSelected={() => {
           if (!bookmarks.includes(currentPath)) {
             onBookmarksChange([...bookmarks, currentPath]);
-            toaster.toast({ title: "Bookmarked", body: currentPath });
+            toaster.toast({ title: t("Bookmarked"), body: currentPath });
           } else {
-            toaster.toast({ title: "Already bookmarked", body: currentPath });
+            toaster.toast({ title: t("Already bookmarked"), body: currentPath });
           }
         }}>
-          <span style={{ color: "#a9e34b" }}>+ Bookmark This Directory</span>
+          <span style={{ color: "#a9e34b" }}>+ {t("Bookmark This Directory")}</span>
         </MenuItem>
       </MenuGroup>
     </Menu>, window);
@@ -1613,27 +1617,28 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
     if (isAudioFile(entry.name)) { openFileViewer(entry, "audio", entries); return; }
   };
 
-  const fileClipBanner = fileClipboard ? `${fileClipboard.op === "copy" ? "📋" : "✂️"} ${toastLabel(fileClipboard.names)} ready to paste` : null;
+  const fileClipBanner = fileClipboard ? `${fileClipboard.op === "copy" ? "📋" : "✂️"} ${t("{name} ready to paste", { name: toastLabel(fileClipboard.names) })}` : null;
   const gc = globalClip;
-  const globalBanner = gc ? (gc.kind === "symlink" ? `🔗 Symlink target: ${gc.name}` : `📌 Path copied: ${gc.name}`) : null;
+  const globalBanner = gc ? (gc.kind === "symlink" ? `🔗 ${t("Symlink target: {name}", { name: gc.name })}` : `📌 ${t("Path copied: {name}", { name: gc.name })}`) : null;
+  const back = stack.length > 1 ? t("go up") : t("exit");
   const hintText = onDirSelect
-    ? `A=open  ·  B=${stack.length > 1 ? "go up" : "exit"}  ·  X=save this folder`
+    ? t("A=open  ·  B={back}  ·  X=save this folder", { back })
     : onFileSelect
-    ? `A=select as target  ·  B=${stack.length > 1 ? "go up" : "exit"}  ·  X=cancel`
-    : mode === "select" ? `${selected.size} selected  ·  A=toggle  ·  B=cancel  ·  Y=select  ·  ☰=menu  ·  X=exit`
-    : `A=open  ·  B=${stack.length > 1 ? "go up" : "exit"}  ·  Y=select  ·  ☰=menu  ·  X=exit`;
+    ? t("A=select as target  ·  B={back}  ·  X=cancel", { back })
+    : mode === "select" ? t("{count} selected  ·  A=toggle  ·  B=cancel  ·  Y=select  ·  ☰=menu  ·  X=exit", { count: selected.size })
+    : t("A=open  ·  B={back}  ·  Y=select  ·  ☰=menu  ·  X=exit", { back });
 
   return (
     <div style={{ position: "relative", display: "flex", flexDirection: "column", height: "100%", overflow: "hidden" }}>
 
       {onDirSelect && (
         <div style={{ padding: "4px 16px", background: "rgba(96,165,250,0.12)", borderBottom: "1px solid rgba(96,165,250,0.4)", fontSize: 11, color: "#60a5fa", flexShrink: 0, fontWeight: 600 }}>
-          {dirSelectBanner || "📁 Browse to folder — press X to save this directory"}
+          {dirSelectBanner || t("📁 Browse to folder — press X to save this directory")}
         </div>
       )}
       {!onDirSelect && onFileSelect && (
         <div style={{ padding: "4px 16px", background: isLutrisFilepicker ? "rgba(249,168,37,0.12)" : "rgba(169,227,75,0.12)", borderBottom: `1px solid ${isLutrisFilepicker ? "rgba(249,168,37,0.4)" : "rgba(169,227,75,0.4)"}`, fontSize: 11, color: isLutrisFilepicker ? "#f9a825" : "#a9e34b", flexShrink: 0, fontWeight: 600 }}>
-          {isLutrisFilepicker ? "📂 Select Lutris target file — press A on the exe / AppImage / script" : "📂 Select target file — press A on the exe / AppImage / script"}
+          {isLutrisFilepicker ? t("📂 Select Lutris target file — press A on the exe / AppImage / script") : t("📂 Select target file — press A on the exe / AppImage / script")}
         </div>
       )}
       
@@ -1687,13 +1692,13 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
           if (triggerIntervalRef.current) { clearInterval(triggerIntervalRef.current); triggerIntervalRef.current = null; }
         }}
         onSecondaryButton={onDirSelect ? () => onDirSelect(currentPath) : onExit}
-        onSecondaryActionDescription={onDirSelect ? "Save this folder" : "Exit browser"}
+        onSecondaryActionDescription={onDirSelect ? t("Save this folder") : t("Exit browser")}
         onCancelButton={popDir}
-        onCancelActionDescription={mode === "select" ? "Cancel select" : "Go back"}
+        onCancelActionDescription={mode === "select" ? t("Cancel select") : t("Go back")}
         onOptionsButton={() => onStateChange({ mode: "select", selected: new Set() })}
-        onOptionsActionDescription="Select"
+        onOptionsActionDescription={t("Select")}
         onMenuButton={openFileMenu}
-        onMenuActionDescription="Menu">
+        onMenuActionDescription={t("Menu")}>
 
         <Focusable onActivate={openPathEdit} onCancelButton={popDir}
           style={{ padding: "8px 16px", margin: "4px 8px", background: "rgba(255,255,255,0.05)", borderRadius: 6, border: "1px solid rgba(255,255,255,0.07)", flexShrink: 0 }}
@@ -1715,7 +1720,7 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
         )}
         {mode === "select" && (
           <div style={{ padding: "4px 16px", background: "rgba(76,110,245,0.2)", borderBottom: "1px solid rgba(76,110,245,0.4)", fontSize: 12, color: "#a5b4fc", flexShrink: 0, fontWeight: 600 }}>
-            SELECT MODE — {selected.size} selected
+            {t("SELECT MODE — {count} selected", { count: selected.size })}
             {(() => {
               const selEntries = allEntries.filter(e => selected.has(e.path));
               const totalBytes = selEntries.reduce((s, e) => s + (e.size_bytes ?? 0), 0);
@@ -1741,9 +1746,9 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
               <span style={{ fontSize: 13, color: "#74c0fc" }}>..</span>
             </Focusable>
           )}
-          {loading && <div style={centerMsg}>Loading...</div>}
+          {loading && <div style={centerMsg}>{t("Loading...")}</div>}
           {!loading && errorMsg && <div style={{ ...centerMsg, color: "#fa5252" }}>{errorMsg}</div>}
-          {!loading && !errorMsg && entries.length === 0 && <div style={centerMsg}>Empty</div>}
+          {!loading && !errorMsg && entries.length === 0 && <div style={centerMsg}>{t("Empty")}</div>}
           {!loading && !errorMsg && entries.map((entry) => {
             const isSelected = selected.has(entry.path);
             const isDotfile  = entry.name.startsWith(".");
@@ -1780,7 +1785,7 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
                             {entry.is_symlink && entry.link_target && (
                               <span style={{ fontSize: 10, color: "#444", marginLeft: 6 }}>→ {entry.link_target}</span>
                             )}
-                            {isSymSrc && <span style={{ fontSize: 10, color: "#818cf8", marginLeft: 6 }}>symlink target</span>}
+                            {isSymSrc && <span style={{ fontSize: 10, color: "#818cf8", marginLeft: 6 }}>{t("symlink target")}</span>}
                           </span>
                           <span style={{ display: "block", fontSize: 10, color: "#555", lineHeight: 1.3 }}>
                             {entry.name}
@@ -1794,13 +1799,13 @@ const DriveBrowser: VFC<DriveBrowserProps> = ({ drive, state, onStateChange, fil
                         {entry.is_symlink && entry.link_target && (
                           <span style={{ fontSize: 10, color: "#444", marginLeft: 6 }}>→ {entry.link_target}</span>
                         )}
-                        {isSymSrc && <span style={{ fontSize: 10, color: "#818cf8", marginLeft: 6 }}>symlink target</span>}
+                        {isSymSrc && <span style={{ fontSize: 10, color: "#818cf8", marginLeft: 6 }}>{t("symlink target")}</span>}
                       </span>
                     );
                   })()}
                   {showItemCount && entry.is_dir && entry.item_count != null && (
                     <span style={{ display: "block", fontSize: 10, color: "#555", lineHeight: 1.2 }}>
-                      {entry.item_count} {entry.item_count === 1 ? "item" : "items"}
+                      {entry.item_count === 1 ? t("1 item") : t("{count} items", { count: entry.item_count })}
                     </span>
                   )}
                 </span>
@@ -2064,7 +2069,7 @@ export const FileBrowserPage: VFC = () => {
           oldWorkingDir ? installDir : "", // update working_dir to new install dir if it was set
         );
         if (result.success) {
-          toaster.toast({ title: "Lutris target updated", body: filePath });
+          toaster.toast({ title: t("Lutris target updated"), body: filePath });
           // Save OLD location to history (so it can be restored), not the new one
           if (oldExe && oldExe !== filePath) {
             await addTargetHistory(appid, {
@@ -2082,10 +2087,10 @@ export const FileBrowserPage: VFC = () => {
             });
           }
         } else {
-          toaster.toast({ title: "Lutris target failed", body: (result.errors ?? []).join(", ") || "Unknown error" });
+          toaster.toast({ title: t("Lutris target failed"), body: (result.errors ?? []).map(tm).join(", ") || t("Unknown error") });
         }
       } catch (e) {
-        toaster.toast({ title: "Lutris target failed", body: String(e) });
+        toaster.toast({ title: t("Lutris target failed"), body: String(e) });
       }
       setFilepicker(null);
       Navigation.NavigateBack();
@@ -2105,10 +2110,10 @@ export const FileBrowserPage: VFC = () => {
       const dirs = (window as any).__copydeck_shortcut_dirs ?? {};
       dirs[String(appid)] = dir;
       (window as any).__copydeck_shortcut_dirs = dirs;
-      toaster.toast({ title: "Target updated", body: filePath });
+      toaster.toast({ title: t("Target updated"), body: filePath });
       if (oldSnapshot.exe && oldSnapshot.exe !== filePath) await addTargetHistory(appid, oldSnapshot);
     } catch (e) {
-      toaster.toast({ title: "Failed to set target", body: String(e) });
+      toaster.toast({ title: t("Failed to set target"), body: String(e) });
     }
     setFilepicker(null);
     Navigation.NavigateBack();
@@ -2120,7 +2125,7 @@ export const FileBrowserPage: VFC = () => {
       try {
         await dirpicker.onSelect?.(dirPath);
       } catch (e) {
-        toaster.toast({ title: "Failed to save folder", body: String(e) });
+        toaster.toast({ title: t("Failed to save folder"), body: String(e) });
       }
       setDirpicker(false);
       Navigation.NavigateBack();
@@ -2133,9 +2138,9 @@ export const FileBrowserPage: VFC = () => {
         await setSetting("nonsteam_locations", JSON.stringify(locs));
         (window as any).__copydeck_nonsteam_locations = locs;
       }
-      toaster.toast({ title: "Scan location added", body: dirPath });
+      toaster.toast({ title: t("Scan location added"), body: dirPath });
     } catch (e) {
-      toaster.toast({ title: "Failed to save location", body: String(e) });
+      toaster.toast({ title: t("Failed to save location"), body: String(e) });
     }
     setDirpicker(false);
     Navigation.NavigateBack();
@@ -2149,7 +2154,7 @@ export const FileBrowserPage: VFC = () => {
       .filter(d => d.path && absTarget.startsWith(d.path))
       .sort((a, b) => b.path.length - a.path.length)[0]
       ?? drives.find(d => d.is_internal);
-    if (!matchingDrive) { toaster.toast({ title: "Drive not found", body: targetDir }); return; }
+    if (!matchingDrive) { toaster.toast({ title: t("Drive not found"), body: targetDir }); return; }
     const id = tabId(matchingDrive);
     setDriveStates(prev => {
       const existing = prev[id] ?? makeDriveState(rootPathFor(matchingDrive));
@@ -2265,7 +2270,7 @@ export const FileBrowserPage: VFC = () => {
     };
     setTabsConfig(newConfig);
     saveTabsConfig(newConfig);
-    toaster.toast({ title: "Default Tab Set", body: `This tab will open on startup` });
+    toaster.toast({ title: t("Default Tab Set"), body: t("This tab will open on startup") });
   }, [tabsConfig]);
 
   // Unset the default tab
@@ -2277,7 +2282,7 @@ export const FileBrowserPage: VFC = () => {
     };
     setTabsConfig(newConfig);
     saveTabsConfig(newConfig);
-    toaster.toast({ title: "Default Tab Cleared", body: "Will open internal drive on startup" });
+    toaster.toast({ title: t("Default Tab Cleared"), body: t("Will open internal drive on startup") });
   }, [tabsConfig]);
 
   // Prompt to rename ANY tab (drive or custom)
@@ -2287,14 +2292,14 @@ export const FileBrowserPage: VFC = () => {
 
       return (
         <ConfirmModal
-          strTitle="Rename Tab"
-          strDescription={`Rename "${currentName}"`}
-          strOKButtonText="Rename"
-          strCancelButtonText="Cancel"
+          strTitle={t("Rename Tab")}
+          strDescription={t("Rename \"{name}\"", { name: currentName })}
+          strOKButtonText={t("Rename")}
+          strCancelButtonText={t("Cancel")}
           onOK={() => {
             if (newName.trim()) {
               handleRenameTab(tabIdToRename, newName.trim());
-              toaster.toast({ title: "Tab Renamed", body: newName.trim() });
+              toaster.toast({ title: t("Tab Renamed"), body: newName.trim() });
             }
             closeModal?.();
           }}
@@ -2317,10 +2322,10 @@ export const FileBrowserPage: VFC = () => {
       let executed = false;
       return (
         <ConfirmModal
-          strTitle="Remove Tab"
-          strDescription={`Remove "${tab.name}" from tabs? This won't delete the folder.`}
-          strOKButtonText="Remove"
-          strCancelButtonText="Cancel"
+          strTitle={t("Remove Tab")}
+          strDescription={t("Remove \"{name}\" from tabs? This won't delete the folder.", { name: tab.name })}
+          strOKButtonText={t("Remove")}
+          strCancelButtonText={t("Cancel")}
           onOK={() => {
             if (executed) return; // Prevent double execution
             executed = true;
@@ -2328,7 +2333,7 @@ export const FileBrowserPage: VFC = () => {
             // Remove tab after modal closes to prevent re-render interference
             setTimeout(() => {
               handleRemoveTab(tab.id);
-              toaster.toast({ title: "Tab Removed", body: tab.name });
+              toaster.toast({ title: t("Tab Removed"), body: tab.name });
             }, 50);
           }}
           onCancel={closeModal}
@@ -2348,7 +2353,7 @@ export const FileBrowserPage: VFC = () => {
       drives.forEach(drive => {
         const id = tabId(drive);
         const setting = tabsConfig.driveSettings[id];
-        const label = setting?.customName || drive.label;
+        const label = setting?.customName || driveName(drive);
         allTabEntries.push({ id, label, isDrive: true });
       });
       
@@ -2393,7 +2398,7 @@ export const FileBrowserPage: VFC = () => {
                 marginBottom: 12,
                 letterSpacing: "0.02em",
               }}>
-                Reorder Tabs
+                {t("Reorder Tabs")}
               </div>
               <div style={{
                 background: "rgba(0,0,0,0.35)",
@@ -2407,7 +2412,7 @@ export const FileBrowserPage: VFC = () => {
                   entries={entries}
                   onSave={(reorderedEntries: ReorderableEntry<{ id: string }>[]) => {
                     handleReorderTabs(reorderedEntries.map(e => e.data!.id));
-                    toaster.toast({ title: "Tabs Reordered", body: "Order saved" });
+                    toaster.toast({ title: t("Tabs Reordered"), body: t("Order saved") });
                   }}
                 />
               </div>
@@ -2423,15 +2428,15 @@ export const FileBrowserPage: VFC = () => {
                   };
                   setTabsConfig(newConfig);
                   saveTabsConfig(newConfig);
-                  toaster.toast({ title: "Cleared", body: `Removed ${unusedTabs.length} unused tab${unusedTabs.length > 1 ? "s" : ""}` });
+                  toaster.toast({ title: t("Cleared"), body: unusedTabs.length === 1 ? t("Removed 1 unused tab") : t("Removed {count} unused tabs", { count: unusedTabs.length }) });
                   closeModal?.();
                 }}
                 style={{ marginBottom: 8, opacity: hasUnused ? 1 : 0.35 }}
               >
-                Clear Unused Tabs
+                {t("Clear Unused Tabs")}
               </DialogButton>
               <DialogButton onClick={closeModal}>
-                Close
+                {t("Close")}
               </DialogButton>
             </DialogControlsSection>
           </DialogBody>
@@ -2545,7 +2550,7 @@ export const FileBrowserPage: VFC = () => {
       const id = tabId(drive);
       const ds = driveStates[id] ?? makeDriveState(rootPathFor(drive));
       const setting = tabsConfig.driveSettings[id];
-      const displayName = setting?.customName || drive.label;
+      const displayName = setting?.customName || driveName(drive);
       
       allTabs.push({
         id,
@@ -2555,7 +2560,7 @@ export const FileBrowserPage: VFC = () => {
           <span>
             {tabsConfig.defaultDrive === id && <span style={{ color: '#4ade80', marginRight: 4 }}>●</span>}
             {displayName}{!drive.is_internal && drive.free_gb > 0 && (
-            <span style={{ fontSize: 9, color: "#555", marginLeft: 4 }}>{formatGb(drive.free_gb)} free</span>
+            <span style={{ fontSize: 9, color: "#555", marginLeft: 4 }}>{t("{size} free", { size: formatGb(drive.free_gb) })}</span>
           )}</span>
         ),
         content: (
@@ -2579,27 +2584,27 @@ export const FileBrowserPage: VFC = () => {
         ),
         footer: {
           onMenuButton: () => {
-            showContextMenu(<Menu label={displayName} cancelText="Close">
+            showContextMenu(<Menu label={displayName} cancelText={t("Close")}>
               <MenuItem onSelected={() => promptRenameTab(id, displayName)}>
-                Rename Tab
+                {t("Rename Tab")}
               </MenuItem>
               <MenuItem onSelected={() => promptReorderTabs()}>
-                Reorder Tabs
+                {t("Reorder Tabs")}
               </MenuItem>
               {tabsConfig.defaultDrive === id
-                ? <MenuItem onSelected={() => handleUnsetDefaultDrive()}>Unset Default Tab</MenuItem>
-                : <MenuItem onSelected={() => handleSetDefaultDrive(id)}>Set as Default Tab</MenuItem>
+                ? <MenuItem onSelected={() => handleUnsetDefaultDrive()}>{t("Unset Default Tab")}</MenuItem>
+                : <MenuItem onSelected={() => handleSetDefaultDrive(id)}>{t("Set as Default Tab")}</MenuItem>
               }
               {!drive.is_internal && drive.path && (
                 <MenuItem onSelected={async () => {
                   const res = await ejectDrive(drive.path);
-                  if (res.success) { toaster.toast({ title: "Ejected", body: drive.label }); loadDrives(); }
-                  else { toaster.toast({ title: "Eject failed", body: res.error ?? "Unknown error" }); }
-                }}>Eject</MenuItem>
+                  if (res.success) { toaster.toast({ title: t("Ejected"), body: driveName(drive) }); loadDrives(); }
+                  else { toaster.toast({ title: t("Eject failed"), body: tm(res.error ?? "Unknown error") }); }
+                }}>{t("Eject")}</MenuItem>
               )}
             </Menu>, window);
           },
-          onMenuActionDescription: "Tab options",
+          onMenuActionDescription: t("Tab options"),
         },
       });
     });
@@ -2656,33 +2661,33 @@ export const FileBrowserPage: VFC = () => {
             onBookmarksChange={handleBookmarksChange}
             onTabButton={handleTabButton}
           />
-        ) : <div style={centeredStyle}>Drive not found</div>,
+        ) : <div style={centeredStyle}>{t("Drive not found")}</div>,
         footer: {
           onMenuButton: () => {
-            showContextMenu(<Menu label={customTab.name} cancelText="Close">
+            showContextMenu(<Menu label={customTab.name} cancelText={t("Close")}>
               <MenuItem onSelected={() => promptRenameTab(id, customTab.name)}>
-                Rename Tab
+                {t("Rename Tab")}
               </MenuItem>
               <MenuItem onSelected={() => promptReorderTabs()}>
-                Reorder Tabs
+                {t("Reorder Tabs")}
               </MenuItem>
               {tabsConfig.defaultDrive === id
-                ? <MenuItem onSelected={() => handleUnsetDefaultDrive()}>Unset Default Tab</MenuItem>
-                : <MenuItem onSelected={() => handleSetDefaultDrive(id)}>Set as Default Tab</MenuItem>
+                ? <MenuItem onSelected={() => handleUnsetDefaultDrive()}>{t("Unset Default Tab")}</MenuItem>
+                : <MenuItem onSelected={() => handleSetDefaultDrive(id)}>{t("Set as Default Tab")}</MenuItem>
               }
               {ejectableDrive && (
                 <MenuItem onSelected={async () => {
                   const res = await ejectDrive(ejectableDrive.path);
-                  if (res.success) { toaster.toast({ title: "Ejected", body: ejectableDrive.label }); loadDrives(); }
-                  else { toaster.toast({ title: "Eject failed", body: res.error ?? "Unknown error" }); }
-                }}>Eject {ejectableDrive.label}</MenuItem>
+                  if (res.success) { toaster.toast({ title: t("Ejected"), body: ejectableDrive.label }); loadDrives(); }
+                  else { toaster.toast({ title: t("Eject failed"), body: tm(res.error ?? "Unknown error") }); }
+                }}>{t("Eject {drive}", { drive: ejectableDrive.label })}</MenuItem>
               )}
               <MenuItem onSelected={() => promptRemoveTab(customTab)}>
-                Remove Tab
+                {t("Remove Tab")}
               </MenuItem>
             </Menu>, window);
           },
-          onMenuActionDescription: "Tab options",
+          onMenuActionDescription: t("Tab options"),
         },
       });
     });
@@ -2713,8 +2718,8 @@ export const FileBrowserPage: VFC = () => {
 
 
 
-  if (loading) return <div style={centeredStyle}>Loading drives...</div>;
-  if (drives.length === 0) return <div style={centeredStyle}>No drives found.</div>;
+  if (loading) return <div style={centeredStyle}>{t("Loading drives...")}</div>;
+  if (drives.length === 0) return <div style={centeredStyle}>{t("No drives found.")}</div>;
 
   return (
     <div ref={tabsWrapperRef} style={{ marginTop: 40, height: "calc(100% - 40px)" }}>

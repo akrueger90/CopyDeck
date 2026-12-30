@@ -3,6 +3,7 @@ import { addEventListener, removeEventListener } from "@decky/api";
 import { useEffect, useState } from "react";
 import { driveOfGame, getConnectedDrives, getLutrisGames, useGameFoldersActive, useGameFolderSettings } from "../lib/gameFolders";
 import { type Drive, type GameFolderAction, type LutrisLibraryGame } from "../utils/backendApi";
+import { driveName } from "../lib/driveName";
 import { t } from "../lib/i18n";
 import { showDriveMenu } from "./driveMenu";
 import { showGameFolderDialog } from "./GameFolderDialog";
@@ -54,7 +55,7 @@ export const LutrisBulkSection = ({ search, onCancel }: { search: string; onCanc
   const groups = [...drives, undefined]
     .map((drive) => ({
       key: drive?.path ?? "",
-      label: drive?.label ?? t("Drive not connected, or folder unknown"),
+      label: drive ? driveName(drive) : t("Drive not connected, or folder unknown"),
       reachable: !!drive,
       games: games.filter((g) => placeOf(g) === drive),
     }))

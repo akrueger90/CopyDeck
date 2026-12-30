@@ -36,7 +36,7 @@ import {
   type Drive,
 } from "../utils/backendApi";
 import { useGameFoldersActive } from "../lib/gameFolders";
-import { t } from "../lib/i18n";
+import { t, tm } from "../lib/i18n";
 import { formatStorageGb } from "../utils/formatStorage";
 import { CopyGamesMenu } from "./CopyGamesMenu";
 import { GameFolderSettings, MoveMenuToggle, NotForLutrisGames, SortGamesButton } from "./GameFolders";
@@ -44,6 +44,7 @@ import { TestVersionUpdate } from "./TestVersionUpdate";
 import { UnavailableGameSettings } from "./UnavailableGame";
 import { refreshUnavailable } from "../lib/unavailableGames";
 import { BatchProgressPanel } from "./BatchProgressPanel";
+import { driveName } from "../lib/driveName";
 
 export interface BatchJob {
   appid: string;
@@ -278,14 +279,16 @@ export function MultiSelectPanel() {
         conflict_mode: j.conflictMode ?? "skip",
       }))
     );
-    const firstName = jobs[0]?.name ?? "Game";
+    const firstName = jobs[0]?.name ?? t("Game");
     setTimeout(() => {
       if (jobs.length === 1) {
         toaster.toast({ title: t("Queued"), body: firstName });
       } else {
         toaster.toast({
           title: t("Queued"),
-          body: `${firstName} + ${jobs.length - 1} others`,
+          body: jobs.length === 2
+            ? t("{name} & 1 other", { name: firstName })
+            : t("{name} & {count} others", { name: firstName, count: jobs.length - 1 }),
         });
       }
     }, 350);
@@ -363,17 +366,17 @@ export function MultiSelectPanel() {
             onSelected={async () => {
               const res = await ejectDrive(drive.path);
               if (res.success) {
-                toaster.toast({ title: t("Ejected"), body: drive.label });
+                toaster.toast({ title: t("Ejected"), body: driveName(drive) });
                 load();
               } else {
-                toaster.toast({ title: t("Eject failed"), body: res.error ?? drive.label });
+                toaster.toast({ title: t("Eject failed"), body: res.error ? tm(res.error) : driveName(drive) });
               }
             }}
           >
             <div style={{ display: "flex", justifyContent: "space-between", width: "100%" }}>
-              <span>{drive.label}</span>
+              <span>{driveName(drive)}</span>
               <span style={{ color: "#888", marginLeft: 16 }}>
-                {formatStorageGb(drive.free_gb)} free of {formatStorageGb(drive.total_gb)}
+                {t("{free} free of {total}", { free: formatStorageGb(drive.free_gb), total: formatStorageGb(drive.total_gb) })}
               </span>
             </div>
           </MenuItem>
@@ -935,7 +938,7 @@ export function MultiSelectPanel() {
           {reorderingSlots && nonSteamDestSlots.length > 1 ? (
             <PanelSectionRow>
               <ReorderableList<{ slot: { tag: string; subfolder: string } }>
-                entries={nonSteamDestSlots.map((slot, i) => ({ label: `${slot.tag} → ${slot.subfolder || "(root)"}`, position: i, data: { slot } }))}
+                entries={nonSteamDestSlots.map((slot, i) => ({ label: `${slot.tag} → ${slot.subfolder || t("(drive root)")}`, position: i, data: { slot } }))}
                 onSave={async (reordered: ReorderableEntry<{ slot: { tag: string; subfolder: string } }>[]) => {
                   await saveNonSteamDestSlots(reordered.map(e => e.data!.slot));
                 }}

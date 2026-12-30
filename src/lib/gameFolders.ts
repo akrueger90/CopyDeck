@@ -8,9 +8,10 @@ import {
 } from "../utils/backendApi";
 import { getCollectionNames } from "./collections";
 import { cleanFolderName } from "./folderNames";
-import { t } from "./i18n";
 import { createSettings } from "./settingsStore";
 import { refreshUnavailable } from "./unavailableGames";
+import { t } from "./i18n";
+import { driveName } from "./driveName";
 
 // Copying whole folders of Lutris games: the settings, and what follows from them.
 
@@ -84,7 +85,7 @@ export async function getLutrisGames(): Promise<LutrisLibraryGame[]> {
       [c, cleanFolderName(c)].some((n) => n.toLowerCase() === name),
     );
     return isCollection && !game.problem
-      ? { ...game, problem: "This folder is named like the game's collection, so it may hold more than this game." }
+      ? { ...game, problem: t("This folder is named like the game's collection, so it may hold more than this game.") }
       : game;
   });
 }
@@ -93,7 +94,7 @@ export async function getLutrisGames(): Promise<LutrisLibraryGame[]> {
 export async function getConnectedDrives(): Promise<Drive[]> {
   return (await getAllDrives())
     .filter((drive) => drive.path)
-    .map((drive) => ({ ...drive, label: drive.is_internal ? t(drive.label) : drive.label }));
+    .map((drive) => ({ ...drive, label: driveName(drive) }));
 }
 
 let lutrisAppids = new Set<string>();

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import ts from "typescript";
 import { german } from "../src/lib/german.ts";
 import { translate, translateMessage } from "../src/lib/translate.ts";
 
@@ -34,18 +35,80 @@ test("translations have the same placeholders", () => {
   for (const [english, text] of Object.entries(german)) assert.deepEqual(placeholders(text), placeholders(english), english);
 });
 
+// Names, units and keys that are the same in every language, or never shown.
+const SAME_EVERYWHERE = [
+  /^(CopyDeck|\[Lutris\]|Home|Enter|Escape|BuildManageSubmenu|DeckyBackend)$/,
+  /^(SteamApps|CompatData|ShaderCache|Workshop|Games|Games\/NonSteam)$/,
+  /^App \{\}$/,
+  /^\{\} [KMGT]B(\/s)?$/,
+  /^<svg /,
+];
+const NEVER_SHOWN_IN = /^(style|className|key|layout|flow-children|childrenLayout|bottomSeparator|id|d|fill|stroke|viewBox)$/;
+const NOT_SHOWN_BY =
+  /^console\.|^(getSetting|setSetting|callable|call|addEventListener|removeEventListener)|querySelector|\.(includes|startsWith|endsWith|match|replace|split|test|indexOf|join)$/;
+
+const translated = (node: ts.Node): boolean => ts.isCallExpression(node) && /^tm?$/.test(node.expression.getText());
+const compared = (node: ts.Node): boolean =>
+  ts.isBinaryExpression(node.parent) && /^[!=]==?$/.test(node.parent.operatorToken.getText());
+
+function shown(node: ts.Node): boolean {
+  if (compared(node)) return false;
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (translated(parent) || ts.isImportDeclaration(parent) || ts.isTypeNode(parent)) return false;
+    if (ts.isCallExpression(parent) && NOT_SHOWN_BY.test(parent.expression.getText())) return false;
+    if (ts.isJsxAttribute(parent) && NEVER_SHOWN_IN.test(parent.name.getText())) return false;
+    if (ts.isFunctionLike(parent) || ts.isJsxElement(parent)) break;
+  }
+  return true;
+}
+
 test("every text in the frontend is translated", () => {
-  const files = readdirSync(new URL("src", root), { recursive: true, encoding: "utf8" }).filter((f) => /\.tsx?$/.test(f));
+  const files = readdirSync(new URL("src", root), { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f) && !/^lib[\\/](german|i18n|translate)\.ts$/.test(f));
+  const missing: string[] = [];
   let count = 0;
   for (const file of files) {
-    for (const [, argument] of read(`src/${file}`).matchAll(/\bt\(((?:"(?:[^"\\]|\\.)*"|[^"(),])+)/g)) {
-      for (const [, text] of argument.matchAll(/"((?:[^"\\]|\\.)*)"/g)) {
+    const source = ts.createSourceFile(file, read(`src/${file}`), ts.ScriptTarget.Latest, true, file.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const report = (node: ts.Node, text: string) =>
+      missing.push(`${file}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}: ${text.replace(/\s+/g, " ").trim()}`);
+
+    const needsGerman = (node: ts.Node): void => {
+      if (translated(node)) return;
+      if (ts.isStringLiteral(node) && !compared(node) && /[a-z]{2}/i.test(node.text)) {
         count++;
-        assert.ok(text in german || !/[A-Z<]/.test(text), `${file}: ${text}`);
+        if (!(node.text in german)) report(node, node.text);
       }
-    }
+      ts.forEachChild(node, needsGerman);
+    };
+
+    const visit = (node: ts.Node): void => {
+      if (translated(node)) (node as ts.CallExpression).arguments.slice(0, 1).forEach(needsGerman);
+      const text = ts.isJsxText(node)
+        ? node.text.trim()
+        : ts.isStringLiteralLike(node)
+          ? node.text
+          : ts.isTemplateExpression(node) ? [node.head.text, ...node.templateSpans.map((span) => span.literal.text)].join("{}") : "";
+      const readable = ts.isJsxText(node)
+        ? /[a-z]{2}/i.test(text)
+        : /^[A-Z][a-z]|[a-z]+ [a-z]+|\{\} [A-Za-z]{2}|[a-z]{3,} \{\}/.test(text) && !/^(#|rgba|\d+px|linear|cdeck|calc)|px |solid/.test(text);
+      if (readable && shown(node) && !SAME_EVERYWHERE.some((same) => same.test(text))) report(node, text);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
   }
-  assert.ok(count > 200);
+  assert.deepEqual(missing, []);
+  assert.ok(count > 500);
+});
+
+test("every error and stage from the backend is translated", () => {
+  const pattern = /(?:"(?:error|stage)": |\["(?:error|stage)"\] = |\b(?:error|stage)=)f?"([^"]*[a-z]{2} [^"]*|[A-Z][a-z]+[^"]*)"/g;
+  let count = 0;
+  for (const [, message] of read("main.py").matchAll(pattern)) {
+    count++;
+    const finished = message.replace(/\{[^}]*\}/g, "X");
+    if (/[a-z]{2}/.test(finished)) assert.notEqual(translateMessage(german, finished), finished, message);
+  }
+  assert.ok(count > 50);
 });
 
 test("every reason from the backend for whole game folders is translated", () => {

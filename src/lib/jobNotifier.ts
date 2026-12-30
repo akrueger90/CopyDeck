@@ -96,14 +96,14 @@ function processResult(result: AllProgress) {
         if (allSkipped) {
           playSound("deck_ui_toast");
           const label = successCount === 1
-            ? (job.name ?? "1 item")
-            : `${successCount} items`;
+            ? (job.name ?? t("1 item"))
+            : t("{count} items", { count: successCount });
           toaster.toast({ title: t("Already there"), body: label });
         } else {
           playSound(isExtract ? "deck_ui_toast" : "deck_ui_achievement_toast");
           const label = successCount === 1
-            ? (job.name ?? "1 item")
-            : `${successCount} items`;
+            ? (job.name ?? t("1 item"))
+            : t("{count} items", { count: successCount });
           const opLabel = isExtract ? t("Extracted!") : isCompress ? t("Compressed!") : job.op === "move" ? t("Moved!") : t("Copied!");
           toaster.toast({ title: opLabel, body: label });
         }
