@@ -2840,10 +2840,12 @@ class Plugin:
         """
         yml_path = lutris_config.find_config(loc["games_dir"], game)
         values = {"exe": "", "prefix": "", "args": "", "working_dir": ""}
-        unreadable = False
+        paths: List[str] = []
+        unreadable = not yml_path
         if yml_path:
             try:
-                values = lutris_config.game_values(lutris_config.read_config(yml_path))
+                config = lutris_config.read_config(yml_path)
+                values, paths = lutris_config.game_values(config), lutris_config.all_paths(config)
             except LutrisConfigError as e:
                 decky.logger.warning(f"CopyDeck lutris config {yml_path}: {e}")
                 unreadable = True
@@ -2855,6 +2857,7 @@ class Plugin:
             "runner": game.get("runner") or "",
             "directory": game.get("directory") or "",
             "unreadable": unreadable,
+            "paths": paths,  # all of them, also those that only some runners have
             "install_dir": str(Path(values["exe"]).parent) if values["exe"] else game.get("directory") or "",
             "exe": values["exe"],
             "args": values["args"],
@@ -3374,16 +3377,8 @@ class Plugin:
     async def plan_game_folders(
         self, drive: str, requests: List[Dict[str, Any]], with_sizes: bool = False
     ) -> Dict[str, Any]:
-        """
-        Work out where games would go on a drive, without changing anything.
-        requests: { key, collection, folder }. collection is the name of the
-          collection folder, "" for none. folder is only set if the user picked one.
-          skip: the user doesn't want this game, so it doesn't take up its destination.
-        Returns { games: [{ key, name, folder, destination, state, reason, size, needed }], free }.
-        needed is the size without what is at the destination already.
-        state: "ready", "resume" (continues an unfinished copy), "exists" (needs
-          overwriting) or "blocked", with a reason for the last two.
-        """
+        """Work out where games would go on a drive, without changing anything.
+        See FolderTasks.plan for the details."""
         return await asyncio.to_thread(self._folders.plan, drive, requests, with_sizes)
 
     async def queue_game_folders(self, drive: str, requests: List[Dict[str, Any]]) -> Dict[str, Any]:

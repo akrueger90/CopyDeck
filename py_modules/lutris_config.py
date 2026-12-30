@@ -7,6 +7,7 @@ doesn't provide it, and it is also what Lutris reads and writes them with.
 """
 import os
 import re
+import shlex
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -112,6 +113,30 @@ def game_values(data: Dict[str, Any]) -> Dict[str, str]:
         key: str(game[key]) if game.get(key) is not None else ""
         for key in ("exe", "prefix", "args", "working_dir")
     }
+
+
+def _words(text: str) -> List[str]:
+    """The arguments in a text, and what follows a "=" in them."""
+    try:
+        words = shlex.split(text)
+    except ValueError:
+        words = text.split()
+    return words + [word.split("=", 1)[1] for word in words if "=" in word]
+
+
+def full_paths(*texts: str) -> List[str]:
+    """The full paths among texts, each of which is a path or holds paths as arguments."""
+    found = [os.path.expanduser(part) for text in texts for part in (text, *_words(text))]
+    return list(dict.fromkeys(os.path.normpath(path) for path in found if os.path.isabs(path)))
+
+
+def all_paths(value: Any) -> List[str]:
+    """Every full path in a config (or a part of it), whatever the runner calls its settings."""
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, list):
+        return [path for item in value for path in all_paths(item)]
+    return full_paths(value) if isinstance(value, str) else []
 
 
 def moved_path(path: str, old_dir: str, new_dir: str) -> Optional[str]:

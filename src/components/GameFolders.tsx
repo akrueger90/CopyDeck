@@ -17,11 +17,14 @@ import {
   changeGameFolderSettings,
   driveFolders,
   driveOf,
+  driveOfGame,
   folderName,
   gameFolderSettings,
+  gameFoldersActive,
   getConnectedDrives,
   getLutrisGames,
   joinPath,
+  useGameFoldersActive,
   useGameFolderSettings,
   type DriveFolders,
 } from "../lib/gameFolders";
@@ -39,11 +42,11 @@ import { SettingToggle } from "./SettingToggle";
  * Returns false if that doesn't apply, so that the usual copy menu is needed.
  */
 export async function offerGameFolderCopy(appid: number): Promise<boolean> {
-  if (!gameFolderSettings().enabled || (window as any).__copydeck_lutris_support === false) return false;
+  if (!gameFoldersActive()) return false;
   const game = (await getLutrisGames()).find((g) => g.appids.includes(String(appid)));
   if (!game) return false;
   const drives = await getConnectedDrives();
-  const current = driveOf(game.folder, drives);
+  const current = driveOfGame(game, drives);
   const targets = drives.filter((drive) => drive !== current);
   if (targets.length === 0) {
     toaster.toast({ title: "CopyDeck", body: "No other drive is connected." });
@@ -172,7 +175,6 @@ export const GameFolderSettings = () => {
 
 /** Shown at the older settings that whole game folders don't follow. */
 export const NotForLutrisGames = () => {
-  const { enabled } = useGameFolderSettings();
-  if (!enabled) return null;
+  if (!useGameFoldersActive()) return null;
   return <div style={{ fontSize: 11, color: "#ffb74d", padding: "0 16px 4px" }}>Not used for Lutris games</div>;
 };

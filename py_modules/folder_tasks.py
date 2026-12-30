@@ -49,11 +49,16 @@ class FolderTasks:
         return [home, *(self.base_folder(drive) for drive in {home, *self._drive_settings()})]
 
     def list_games(self) -> List[Dict[str, Any]]:
-        """All installed Lutris games as { key, name, appids, folder, problem }.
-        With a problem, folder is only a suggestion."""
+        """All installed Lutris games as { key, name, appids, folder, problem, place }.
+        With a problem, folder is only a suggestion, or empty. place is a folder of
+        the game in any case, to tell which drive it is on."""
         games, keep = self._library(), self._shared_folders()
         return [
-            {"key": g["key"], "name": g["name"], "appids": g["appids"], **game_folders.find_folder(g, games, keep)}
+            {
+                "key": g["key"], "name": g["name"], "appids": g["appids"],
+                **game_folders.find_folder(g, games, keep),
+                "place": os.path.expanduser(g["install_dir"]),
+            }
             for g in games
         ]
 
@@ -165,6 +170,7 @@ class FolderTasks:
             progress=lambda copied, total: progress.update(copied=copied, total=total),
             checkpoint=checkpoint,
         )
+        switched = False
         try:
             progress.update(status="copying", stage="Copying...")
             game = self._check_job(job)
@@ -172,16 +178,21 @@ class FolderTasks:
             # From here on it is too late to cancel
             progress.update(status="copying", stage="Updating Lutris...", done=False)
             self._point_lutris_at(game, job["folder"], job["destination"])
+            switched = True
             copy.finish()
             self._remember_old_target(game, job["folder"])
-            self._emit("lutris_paths_changed", game["appids"])
             progress.update(status="done", stage="Done", done=True)
             decky.logger.info(f"CopyDeck game folder: {job['folder']} -> {job['destination']} OK")
         except game_folders.Cancelled:
             progress.update(status="cancelled", stage="Cancelled", done=True)
         except Exception as e:
             decky.logger.warning(f"CopyDeck game folder {job['folder']} -> {job['destination']}: {e!r}")
-            progress.update(status="error", stage="Error", done=True, error=f"The game stays where it is. {e}")
+            where = "Lutris uses the new folder now, but not everything could be finished." if switched \
+                else "The game stays where it is."
+            progress.update(status="error", stage="Error", done=True, error=f"{where} {e}")
+        finally:
+            if switched:
+                self._emit("lutris_paths_changed", game["appids"])
 
     def _remember_old_target(self, game: Dict[str, Any], old: str) -> None:
         """Add the paths a game had before to its target history (see TargetSnapshot

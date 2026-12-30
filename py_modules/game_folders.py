@@ -6,12 +6,13 @@ always copied completely and unchanged.
 import json
 import os
 import re
-import shlex
 import shutil
 import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
+
+import lutris_config
 
 try:
     import ctypes
@@ -56,13 +57,8 @@ def spellings(folder: str) -> List[str]:
 
 def leads_into(values: Dict[str, str], folder: str) -> bool:
     """Whether the paths in a game's settings (see lutris_config.game_values) lead into folder."""
-    try:
-        words = shlex.split(values["args"])
-    except ValueError:
-        words = values["args"].split()
-    words += [word.split("=", 1)[1] for word in words if "=" in word]
-    paths = [os.path.expanduser(p) for p in (values["exe"], values["prefix"], values["working_dir"], *words)]
-    return any(os.path.isabs(p) and is_inside(p, folder) for p in paths)
+    paths = lutris_config.full_paths(*(values[key] for key in ("exe", "prefix", "working_dir", "args")))
+    return any(is_inside(path, folder) for path in paths)
 
 
 def clean_name(name: str) -> str:
@@ -82,11 +78,20 @@ def existing_name(parent: str, name: str) -> str:
     return next((n for n in sorted(names) if n.casefold() == name.casefold()), name)
 
 
+def collection_folder_name(base: str, collection: str) -> str:
+    """The name of a collection's folder in base, whether or not it is there yet."""
+    exact = existing_name(base, collection)
+    # A folder made by hand can have characters that CopyDeck itself avoids
+    if "/" not in exact and exact not in (".", "..") and os.path.isdir(os.path.join(base, exact)):
+        return exact
+    return existing_name(base, clean_name(collection))
+
+
 def destination(base: str, collection: str, game_folder: str) -> str:
     """Where a game folder goes. An empty collection means no collection folder."""
     parent = base
     if collection:
-        parent = os.path.join(base, existing_name(base, clean_name(collection)))
+        parent = os.path.join(base, collection_folder_name(base, collection))
     return os.path.join(parent, os.path.basename(game_folder.rstrip("/")))
 
 
@@ -98,11 +103,13 @@ def _absolute(path: str) -> str:
 
 
 def game_paths(game: Dict[str, Any]) -> List[str]:
-    paths = [p for p in (_absolute(game["exe"]), _absolute(game["prefix_path"])) if p]
-    if not paths and game.get("directory"):
-        # The config can't be read, but the game still has its files somewhere
-        paths = [p for p in [_absolute(game["directory"])] if p]
-    return paths
+    """Where a game has files, as far as Lutris knows."""
+    # Not every runner has an .exe or a prefix, but they all have paths in the config
+    paths = [_absolute(game["exe"]), _absolute(game["prefix_path"]), *game["paths"]]
+    if not game["exe"]:
+        # The config can't be read, or it doesn't say. Otherwise this may be out of date.
+        paths.append(_absolute(game["directory"]))
+    return [p for p in paths if p]
 
 
 def check_folder(folder: str, game: Dict[str, Any], games: List[Dict[str, Any]], keep: Iterable[str]) -> str:
@@ -175,7 +182,7 @@ def scan(folder: str) -> Dict[str, Entry]:
         with os.scandir(os.path.join(folder, relative)) as found:
             for item in sorted(found, key=lambda e: e.name):
                 path = os.path.join(relative, item.name)
-                if path == INFO_FILE:
+                if path in (INFO_FILE, INFO_FILE + ".tmp"):
                     continue
                 info = item.stat(follow_symlinks=False)
                 if stat.S_ISLNK(info.st_mode):
@@ -208,13 +215,18 @@ def partial_path(destination_folder: str) -> str:
     return destination_folder + PARTIAL_SUFFIX
 
 
-def _is_own(folder: str, source: str) -> bool:
-    """Whether folder is an unfinished copy that CopyDeck made of source."""
+def _read_info(folder: str) -> Dict[str, Any]:
+    """What CopyDeck noted about an unfinished copy, or {} if folder isn't one."""
     try:
         info = json.loads(Path(folder, INFO_FILE).read_text(encoding="utf-8"))
-        return not os.path.islink(folder) and info["source"] == os.path.realpath(source)
-    except (OSError, ValueError, KeyError, TypeError):
-        return False
+        return info if isinstance(info, dict) and not os.path.islink(folder) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _is_own(folder: str, source: str) -> bool:
+    """Whether folder is an unfinished copy that CopyDeck made of source."""
+    return _read_info(folder).get("source") == os.path.realpath(source)
 
 
 def unfinished_copy(source: str, destination_folder: str) -> str:
@@ -290,6 +302,7 @@ class FolderCopy:
         self._prepare(overwrite)
         total = total_size(entries)
         present = scan(self.partial)
+        self._remove_extras(entries, present)
         done = self._finished_files(entries, present)
         copied = sum(entries[path].size for path in done)
         self._progress(copied, total)
@@ -319,6 +332,7 @@ class FolderCopy:
 
     def finish(self) -> None:
         """Turn the copy into an ordinary folder. Until then it can be continued."""
+        _remove(os.path.join(self.destination, INFO_FILE + ".tmp"))
         _remove(os.path.join(self.destination, INFO_FILE))
 
     def verify(self, folder: str) -> None:
@@ -346,8 +360,31 @@ class FolderCopy:
             if os.path.lexists(self.partial):  # left over from another source
                 delete_tree(self.partial)
             os.makedirs(self.partial)
-            info = {"source": os.path.realpath(self.source)}
-            Path(self.partial, INFO_FILE).write_text(json.dumps(info), encoding="utf-8")
+            self._write_info()
+
+    def _write_info(self, file: Optional[List[Any]] = None) -> None:
+        """Mark the unfinished copy as CopyDeck's own. file: see _identity."""
+        info = Path(self.partial, INFO_FILE)
+        tmp = Path(f"{info}.tmp")
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"source": os.path.realpath(self.source), "file": file}, f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, info)
+
+    def _identity(self, path: str) -> List[Any]:
+        """Tells whether a file of the source is still the one that was being copied."""
+        info = os.stat(os.path.join(self.source, path))
+        return [path, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+    def _remove_extras(self, entries: Dict[str, Entry], present: Dict[str, Entry]) -> None:
+        """Remove what the game had when the copy was interrupted, but doesn't have any more."""
+        for path in [p for p in present if p not in entries]:
+            target = os.path.join(self.partial, path)
+            if os.path.lexists(target):
+                os.chmod(os.path.dirname(target), 0o700)
+                _remove(target)
+            del present[path]
 
     @staticmethod
     def _finished_files(entries: Dict[str, Entry], present: Dict[str, Entry]) -> set:
@@ -363,11 +400,12 @@ class FolderCopy:
         unfinished = unfinished_copy(self.source, self.destination)
         present = scan(unfinished) if unfinished else {}
         reused = sum(min(present[path].size, e.size) for path, e in entries.items() if path in present)
+        extras = sum(e.size for path, e in present.items() if path not in entries)
         needed = total_size(entries) - reused
         parent = os.path.dirname(self.destination)
         while not os.path.isdir(parent):
             parent = os.path.dirname(parent)
-        free = shutil.disk_usage(parent).free
+        free = shutil.disk_usage(parent).free + extras
         for folder in (self.partial, self.destination):
             if folder != unfinished and os.path.isdir(folder) and not os.path.islink(folder):
                 free += total_size(scan(folder))  # will be deleted
@@ -401,6 +439,15 @@ class FolderCopy:
             size = os.path.getsize(target)
             if size <= entry.size:
                 offset = max(0, size - RESUME_OVERLAP)
+        if entry.size > RESUME_OVERLAP:
+            # Only a file this large is ever continued, and only if it didn't change
+            identity = self._identity(path)
+            if _read_info(self.partial).get("file") != identity:
+                offset = 0
+                if os.path.lexists(target):
+                    _remove(target)
+                    _sync(self.partial)  # before the note says that it can be continued
+                self._write_info(identity)
         copied += offset
         with open(source, "rb") as read, open(target, "r+b" if offset else "wb") as write:
             read.seek(offset)

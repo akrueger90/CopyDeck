@@ -824,6 +824,8 @@ export interface LutrisLibraryGame {
   folder: string;
   /** Why folder is only a suggestion, or "" */
   problem: string;
+  /** A folder of the game even if folder is empty, to tell where the game is */
+  place: string;
 }
 
 export interface GameFolderRequest {
